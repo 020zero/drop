@@ -8,5 +8,6 @@ web/node_modules
 web/.next
 web/out
 web/out-public
+web/out-web
 web/test-results
 web/playwright-report

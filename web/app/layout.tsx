@@ -1,4 +1,5 @@
-import { HOSTED } from "@/lib/hosted";
+import { HOSTED, WEB } from "@/lib/hosted";
+import { BASE, SITE } from "@/lib/tools";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/jetbrains-mono/index.css";
@@ -6,9 +7,17 @@ import "@fontsource-variable/space-grotesk/index.css";
 import "./globals.css";
 import { Footer } from "@/components/footer";
 import { Nav } from "@/components/nav";
+import { Offline } from "@/components/offline";
 import { QueueProvider } from "@/lib/queue";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = WEB ? {
+  metadataBase: new URL(SITE),
+  title: { default: "DROP: Free Offline Media Converter, Open Source", template: "%s" },
+  applicationName: "DROP",
+  manifest: `${BASE}/manifest.webmanifest`,
+  icons: { icon: { url: `${BASE}/icon.svg`, type: "image/svg+xml" }, apple: `${BASE}/icon-180.png` },
+  formatDetection: { telephone: false },
+} : {
   title: { default: "drop. Media downloader and converter", template: "%s · drop." },
   description: HOSTED ? "Download and convert video, audio and images." : "Download and convert video, audio and images. Runs on your own computer.",
   robots: { index: false },
@@ -27,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Nav />
           <main id="main" className="flex-1">{children}</main>
           <Footer />
+          {WEB && <Offline />}
         </QueueProvider>
       </body>
     </html>

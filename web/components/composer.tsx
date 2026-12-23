@@ -1,20 +1,23 @@
 "use client";
 
-import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, FileUp, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isAbort, messageOf } from "@/lib/api";
+import { engine } from "@/lib/engine";
+import { isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
 } from "@/lib/outputs";
+import { WEB } from "@/lib/hosted";
 import { useQueueActions } from "@/lib/queue";
 import type { Entry, ItemKind, JobItem, JobOptions, Media, Mode } from "@/lib/types";
 import { Checkbox, Segmented } from "./fields";
+import { LinkHandoff, readHandoff } from "./handoff";
 import { OptionsSheet } from "./options-sheet";
 import { BatchPreview, MediaPreview, PlaylistPreview, PostPreview, PreviewError, PreviewSkeleton } from "./preview";
 import { Select } from "./select";
-import { TimeField } from "./trim";
+import { FramePicker, TimeField } from "./trim";
 
 type Source =
   | { state: "empty" }
@@ -55,7 +58,13 @@ function ModeButtons({ mode, blocked, onChange }: { mode: Mode | null; blocked: 
   );
 }
 
-export function Composer({ onQueued }: { onQueued: () => void }) {
+/** Pages about trimming, compressing or frames show their setting at once. */
+const opensOptions = (preset: Partial<Draft>) => preset.preciseTrim !== undefined || (preset.compression ?? "off") !== "off" || preset.width !== undefined;
+
+/** preset starts the form in one place, for the pages about a single task. It is never remembered. */
+export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.mkv,.flac,.opus", watch = false }: {
+  onQueued: () => void; preset?: Partial<Draft>; accept?: string; /** Show the media itself above the trim handles from the start. */ watch?: boolean;
+}) {
   const { add } = useQueueActions();
   const [text, setText] = useState("");
   const [source, setSource] = useState<Source>({ state: "empty" });
@@ -73,6 +82,8 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
   // What the reader normally uses, while the current media needs something else.
   const usual = useRef<Draft | null>(null);
   const pasted = useRef(false);
+  // A link that another page handed over. Nothing is requested until the reader agrees, because any page could do that.
+  const [held, setHeld] = useState(false);
   const restored = useRef<string | null>(null);
 
   const { links, rest } = useMemo(() => parseLinks(text), [text]);
@@ -81,7 +92,12 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
   const media = source.state === "ready" ? source.media : null;
 
   // Saved options are read after hydration, because the exported page cannot know them.
-  useEffect(() => setDraft(loadDraft()), []);
+  useEffect(() => {
+    if (preset) return setDraft({ ...DEFAULT_DRAFT, ...preset });
+    setDraft(loadDraft());
+    const link = readHandoff();
+    if (link && engine.links) { setHeld(true); setText(link); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- a page never changes its preset
 
   const caps = useMemo(() => capabilitiesOf(media, picked, batch), [media, picked, batch]);
   // Always derived, so a choice that stopped being possible can neither be shown nor sent.
@@ -91,7 +107,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
     setSubmitError(null);
     if (active.mode !== draft.mode && !usual.current) usual.current = draft;
     setDraft(next);
-    if (!usual.current) saveDraft(next);
+    if (!usual.current && !preset) saveDraft(next);
   };
   const set = (changes: Partial<Draft>) => change({ ...active, ...changes });
 
@@ -103,6 +119,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
   }, []);
 
   const receive = useCallback((result: Media) => {
+    if (preset && opensOptions(preset)) setOpen(true);
     const everything = new Set(result.entries?.keys());
     setSource({ state: "ready", media: result });
     setPicked(everything);
@@ -113,10 +130,10 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
     });
     // On a phone the keyboard would cover the choices that just appeared.
     if (window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
-  }, []);
+  }, [preset]);
 
   useEffect(() => {
-    if (!single) return;
+    if (!single || !engine.links || held) return;
     if (restored.current === single) { restored.current = null; return; }
     const seen = known(single);
     if (seen) return receive(seen);
@@ -125,19 +142,20 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
     work.current = controller;
     const timer = setTimeout(() => {
       setSource({ state: "loading", label: "Reading link" });
-      api.probe(single, controller.signal).then((result) => { read.set(single, { media: result, at: Date.now() }); receive(result); }, (error) => {
+      engine.probe(single, controller.signal).then((result) => { read.set(single, { media: result, at: Date.now() }); receive(result); }, (error) => {
         if (!isAbort(error)) setSource({ state: "error", message: messageOf(error), retry: () => { pasted.current = true; setAttempt((n) => n + 1); } });
       });
     }, pasted.current ? 0 : 350); // only typing needs a pause to finish
     pasted.current = false;
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [single, attempt, receive]);
+  }, [single, attempt, receive, held]);
 
   const type = useCallback((value: string, whole = false) => {
     if (whole) pasted.current = true;
     setText(value);
     setSubmitError(null);
     setArmed(false);
+    setHeld(false);
     setSource({ state: "empty" });
     resetDraft();
   }, [resetDraft]);
@@ -159,7 +177,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
       const place = files.length > 1 ? ` (${i + 1} of ${files.length})` : "";
       setSource({ state: "loading", label: `Adding ${file.name}${place}`, percent: 0 });
       try {
-        added.push(await api.upload(file, (percent) => !controller.signal.aborted && setSource({
+        added.push(await engine.upload(file, (percent) => !controller.signal.aborted && setSource({
           state: "loading", label: `${percent < 100 ? "Adding" : "Reading"} ${file.name}${place}`, percent: percent < 100 ? percent : undefined,
         }), controller.signal));
       } catch (error) {
@@ -226,6 +244,12 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
     };
   }, [type, upload]);
 
+  // What was typed or chosen before the page was ready to notice it.
+  useEffect(() => {
+    if (filePicker.current?.files?.length) void upload([...filePicker.current.files]);
+    else if (field.current?.value) type(field.current.value, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Ready to type on a computer. On a phone this would open the keyboard over the page.
   useEffect(() => { if (window.matchMedia("(pointer: fine)").matches) field.current?.focus(); }, []);
 
@@ -251,6 +275,8 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
   const typedNonsense = text.trim() !== "" && links.length === 0;
   const problem = items.length && !automatic ? draftProblem(active, caps) : null;
   const reading = !batch && !media && single !== null;
+  // Links pasted where nothing can read them, or not yet allowed to be read.
+  const waiting = links.length > 0 && !media && (!engine.links || held);
 
   const submit = async (options: JobOptions) => {
     const before = { text, source, draft, picked, usual: usual.current };
@@ -278,8 +304,9 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
   };
 
   const start = () => {
+    if (waiting) return setHeld(false);
     if (!items.length) {
-      setSubmitError(typedNonsense ? "That does not look like a link." : media?.entries ? "Select at least one item." : "Paste a link first.");
+      setSubmitError(typedNonsense ? "That does not look like a link." : media?.entries ? "Select at least one item." : engine.links ? "Paste a link first." : "Choose a file first.");
       if (!media) field.current?.focus();
     } else if (problem) {
       setSubmitError(problem);
@@ -300,7 +327,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
 
   const qualities = qualitiesFor(active.mode, active.format, caps);
   const count = media?.kind === "post" ? chosen.length : items.length;
-  const showChoices = (batch || source.state === "ready" || (single !== null && source.state !== "error")) && (!media?.entries || picked.size > 0);
+  const showChoices = !waiting && (batch || source.state === "ready" || (single !== null && source.state !== "error")) && (!media?.entries || picked.size > 0);
   const noun = MODES.find((m) => m.value === active.mode)!.noun;
   const action = armed ? "Reading link"
     : automatic ? `${imported ? "Convert" : "Download"}${count > 1 ? ` ${count} items` : ""}`
@@ -314,28 +341,34 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
       <form onSubmit={(e) => { e.preventDefault(); start(); }}
         className={`rounded-2xl border bg-surface p-3 transition-colors duration-100 sm:p-4 ${dragging ? "border-accent" : "border-line"}`}>
         <div className="flex items-start gap-2 rounded-xl border border-line bg-field p-2 focus-within:border-muted">
-          <Link2 {...ICON} size={20} className="mt-2.5 ml-2 shrink-0 text-muted" />
+          {WEB ? <FileUp {...ICON} size={20} className="mt-2.5 ml-2 shrink-0 text-muted" /> : <Link2 {...ICON} size={20} className="mt-2.5 ml-2 shrink-0 text-muted" />}
           <textarea ref={field} rows={1} value={text} onChange={(e) => type(e.target.value)} onPaste={() => { pasted.current = true; }}
             inputMode="url" enterKeyHint="go"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); } }}
-            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
+            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
             className="min-h-10 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
-          {!text && (
+          {WEB && !text && !media && (
+            <button type="button" onClick={() => filePicker.current?.click()} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
+              Choose files
+            </button>
+          )}
+          {!WEB && !text && (
             <button type="button" onClick={paste} className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm text-muted hover:bg-line max-sm:-my-0.5 max-sm:h-11 hover:text-ink">
               <ClipboardPaste {...ICON} />Paste
             </button>
           )}
         </div>
 
-        <div aria-live="polite" className={batch || source.state !== "empty" ? "pt-4" : ""}>
-          {batch ? <BatchPreview links={links} onRemove={(link) => type(links.filter((l) => l !== link).join("\n"))} />
+        <div aria-live="polite" className={batch || waiting || source.state !== "empty" ? "pt-4" : ""}>
+          {waiting ? <LinkHandoff links={links} onRead={engine.links ? () => setHeld(false) : undefined} />
+            : batch ? <BatchPreview links={links} onRemove={(link) => type(links.filter((l) => l !== link).join("\n"))} />
             : source.state === "loading" ? <PreviewSkeleton label={source.label} percent={source.percent} />
             : source.state === "error" ? <PreviewError message={source.message} onRetry={source.retry} />
             : media?.kind === "playlist" ? <PlaylistPreview media={media} selected={picked} onSelect={setPicked} />
             : media?.kind === "post" ? <PostPreview media={media} selected={picked} onSelect={setPicked} onClear={clear} />
             : media ? <MediaPreview media={media} onClear={clear} /> : null}
         </div>
-        {batch && rest.length > 0 && <p className="pt-2 text-[13px] text-muted">Ignored text that is not a link: {rest.slice(0, 3).join(", ").slice(0, 80)}</p>}
+        {batch && !waiting && rest.length > 0 && <p className="pt-2 text-[13px] text-muted">Ignored text that is not a link: {rest.slice(0, 3).join(", ").slice(0, 80)}</p>}
 
         {showChoices && (
           <div className="animate-enter space-y-3 pt-4">
@@ -347,6 +380,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
             )}
             {active.mode === "image" && !automatic && (canPickSource || (caps.frame && active.source === "frame" && caps.kind !== "image" && caps.kind !== "mixed")) && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {active.source === "frame" && media?.local?.play && <FramePicker src={media.local.play} onChange={(frameAt) => set({ frameAt })} />}
                 {canPickSource && <Segmented label="Picture" value={active.source} onChange={(source) => set({ source })}
                   options={[{ value: "thumbnail", label: "Thumbnail" }, { value: "frame", label: "Video frame" }]} />}
                 {active.source === "frame" && (
@@ -387,7 +421,7 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
             </button>
             {open && (
               <div id="options" className="mt-2 animate-enter">
-                <OptionsSheet draft={active} caps={caps} set={set} media={media?.entries ? null : media}
+                <OptionsSheet watch={watch} draft={active} caps={caps} set={set} media={media?.entries ? null : media}
                   onSubtitlesOnly={() => void submit({ mode: "subtitles", container: active.subtitleFormat, subtitle_format: active.subtitleFormat, subtitles: active.subtitles })} />
               </div>
             )}
@@ -395,14 +429,16 @@ export function Composer({ onQueued }: { onQueued: () => void }) {
         )}
       </form>
 
-      <p className="pt-4 text-center text-sm text-muted">
+      {WEB ? (
+        <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Nothing is uploaded.</p>
+      ) : <p className="pt-4 text-center text-sm text-muted">
         Or{" "}
         <button type="button" onClick={() => filePicker.current?.click()} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
           choose files
         </button>{" "}
         from your computer to convert, compress or trim.
-      </p>
-      <input ref={filePicker} type="file" hidden multiple accept="video/*,audio/*,image/*,.mkv,.flac,.opus" aria-label="File to convert"
+      </p>}
+      <input ref={filePicker} type="file" hidden multiple accept={accept} aria-label="File to convert"
         onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void upload(files); }} />
     </section>
   );

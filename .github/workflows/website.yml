@@ -1,0 +1,82 @@
+name: Website
+
+# Builds the website, converts real files with it in three browser engines, and only then publishes it on GitHub Pages.
+on:
+  push:
+    branches: [main, website]
+    paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]
+  pull_request:
+    paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npx tsc --noEmit
+        working-directory: web
+      - run: npm run build:site
+        working-directory: web
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: web/out-web }
+
+  test:
+    name: Tests in ${{ matrix.browser }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chrome, system: ubuntu-latest }
+          - { browser: firefox, system: ubuntu-latest }
+          - { browser: webkit, system: macos-latest }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      # The very files that get published, not a second build of them.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: github-pages, path: . }
+      - run: mkdir web/out-web && tar -xf artifact.tar -C web/out-web
+      - name: FFmpeg, to make the test files and inspect the results
+        run: if [ "$RUNNER_OS" = macOS ]; then brew install --quiet ffmpeg; else sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; fi
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: matrix.browser != 'chrome'
+        working-directory: web
+      - run: npx playwright test --config playwright.site.config.ts --project ${{ matrix.browser }}
+        working-directory: web
+
+  publish:
+    name: Publish
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

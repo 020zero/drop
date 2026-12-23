@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { clock, parseTime } from "@/lib/format";
 import { Checkbox } from "./fields";
 
@@ -14,7 +15,9 @@ export function TimeField({ label, value, placeholder, onChange }: { label: stri
   );
 }
 
-export function Trim({ duration, start, end, precise, showPrecise, onChange }: {
+export function Trim({ duration, start, end, precise, showPrecise, onChange, watch, sound }: {
+  /** The file itself, when it is on this device, to see or hear where a cut lands. */
+  watch?: string | null; sound?: boolean;
   duration: number | null; start: string; end: string; precise: boolean; showPrecise: boolean;
   onChange: (change: { trimStart?: string; trimEnd?: string; preciseTrim?: boolean }) => void;
 }) {
@@ -25,8 +28,18 @@ export function Trim({ duration, start, end, precise, showPrecise, onChange }: {
   const percent = (seconds: number) => (duration ? (seconds / duration) * 100 : 0);
   const trimmed = Boolean(start || end);
 
+  const player = useRef<HTMLMediaElement>(null);
+  const show = (seconds: number) => { if (player.current) player.current.currentTime = seconds; };
+  useEffect(() => show(from), [from]);
+  useEffect(() => show(Math.max(0, to - 0.05)), [to]);
+  useEffect(() => show(from), [watch]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div>
+      {watch && (sound
+        ? <audio ref={player as React.Ref<HTMLAudioElement>} src={watch} controls preload="metadata" aria-label="Listen before trimming" className="mb-3 h-10 w-full" />
+        : <video ref={player as React.Ref<HTMLVideoElement>} src={watch} controls playsInline preload="metadata" aria-label="Watch before trimming" onError={(e) => { e.currentTarget.hidden = true; }}
+            className="mb-3 max-h-64 w-full rounded-lg bg-night" />)}
       {duration ? (
         <div className="range-pair relative mb-3 h-6">
           <div className="absolute inset-x-0 top-[11px] h-0.5 rounded bg-line" />
@@ -49,3 +62,13 @@ export function Trim({ duration, start, end, precise, showPrecise, onChange }: {
     </div>
   );
 }
+
+/** Pick a frame by looking at it. Only for files on this device, which the page can play. */
+export function FramePicker({ src, onChange }: { src: string; onChange: (time: string) => void }) {
+  return (
+    <video src={src} controls muted playsInline preload="metadata" aria-label="Pause at the frame to save" onError={(e) => { e.currentTarget.hidden = true; }}
+      onSeeked={(e) => onChange(text(e.currentTarget.currentTime))} onPause={(e) => onChange(text(e.currentTarget.currentTime))}
+      className="max-h-64 w-full rounded-lg bg-night" />
+  );
+}
+const text = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(2).padStart(5, "0")}`;

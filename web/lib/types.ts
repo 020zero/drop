@@ -38,6 +38,8 @@ export interface Media {
   subtitles: Subtitle[];
   entries?: Entry[];
   total?: number;
+  /** Read and converted inside the page, which cannot do everything a server can. */
+  local?: { codecs: Codec[]; /** The file itself, to watch while trimming. */ play: string | null };
   /** Something the reader should know, such as items the site holds back. */
   note?: string | null;
 }
@@ -94,7 +96,7 @@ export interface Job {
   expires_at: number | null;
   files: JobFile[];
   progress: {
-    phase: "starting" | "downloading" | "subtitles" | "converting" | "finishing";
+    phase: "starting" | "loading" | "downloading" | "subtitles" | "converting" | "finishing";
     percent: number | null;
     received?: number | null;
     total?: number | null;

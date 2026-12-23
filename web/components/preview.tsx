@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ImagePlay, Music, Play, RotateCw, X } from "lucide-react";
-import { probeThumb } from "@/lib/api";
+import { engine } from "@/lib/engine";
 import { bytes, clock, prettyUrl } from "@/lib/format";
 import type { Entry, Media } from "@/lib/types";
 import { Checkbox } from "./fields";
@@ -36,7 +36,7 @@ export function MediaPreview({ media, onClear }: { media: Media; onClear: () => 
   ].filter(Boolean);
   return (
     <div className="flex animate-enter items-center gap-4">
-      <Thumb src={media.thumbnail ? probeThumb(media.probe_id) : null} kind={media.kind} className="h-[72px] w-24 sm:w-32" />
+      <Thumb src={media.thumbnail ? engine.probeThumb(media.probe_id) : null} kind={media.kind} className="h-[72px] w-24 sm:w-32" />
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 leading-snug font-medium break-words">{media.title}</p>
         {media.uploader && <p className="truncate text-[13px] text-muted">{media.uploader}</p>}
@@ -94,7 +94,7 @@ export function PostPreview({ media, selected, onSelect, onClear }: {
       <ul className="-m-1 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto p-1 sm:grid-cols-5">
         {entries.map((entry, i) => (
           <Tile key={i} entry={entry} selected={selected.has(i)} onToggle={() => toggle(i)}
-            src={entry.thumbnail ? probeThumb(entry.probe_id ?? media.probe_id, entry.pick) : null} />
+            src={entry.thumbnail ? engine.probeThumb(entry.probe_id ?? media.probe_id, entry.pick) : null} />
         ))}
       </ul>
       {media.note && <p className="pt-3 text-[13px] text-muted">{media.note}</p>}

@@ -10,6 +10,8 @@ DROP is a media downloader and converter that runs on your own Windows computer.
 
 No account, no ads, no tracking and no cloud service.
 
+**Only want to convert a file?** Use <https://020zero.github.io/drop/>. It converts, compresses and trims in your browser, without installing or uploading anything. Links need the version for your computer.
+
 > [!IMPORTANT]
 > Only download media that you own or have permission to use. DROP does not bypass DRM, logins, paywalls, regional limits or bot checks. See [Responsible use](#responsible-use).
 
@@ -42,7 +44,7 @@ The first start downloads FFmpeg and Node.js, about 155 MB, and checks their che
 The files are not signed, so Windows may show a warning. Compare the ZIP's checksum with the one on the release page first:
 
 ```powershell
-Get-FileHash .\DROP-1.0.0-windows-x64.zip
+Get-FileHash .\DROP-*-windows-x64.zip
 ```
 
 ### From source, with one click
@@ -187,6 +189,8 @@ backend/app/
   formats.py    chooses which formats to download
   media.py      FFmpeg commands
 web/            Next.js interface, exported as static files
+  lib/engine/   where the work happens: a server, the browser, or both
+  site/         builds the website for GitHub Pages
 scripts/        development, tests, updates and the portable build
 ```
 
@@ -199,6 +203,7 @@ Bug reports and pull requests are welcome. [Contributing](CONTRIBUTING.md) expla
 | `scripts\dev.ps1` | Interface with hot reload on port 3000, API on port 8000 |
 | `scripts\test.ps1` | Backend tests with real media files |
 | `npm run test:e2e` in `web` | Browser tests in Chrome |
+| `npm run build:site`, then `npm run test:site` in `web` | Builds and tests [the website](docs/WEBSITE.md) |
 | `scripts\build-portable.py` | Builds the portable version |
 
 ## License

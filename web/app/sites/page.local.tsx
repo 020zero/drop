@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, messageOf } from "@/lib/api";
+import { server } from "@/lib/engine";
+import { messageOf } from "@/lib/engine/types";
 import type { Platforms } from "@/lib/types";
 
 function Group({ title, intro, rows }: { title: string; intro: string; rows: { name: string; text: string; media?: string[] }[] }) {
@@ -26,7 +27,7 @@ function Group({ title, intro, rows }: { title: string; intro: string; rows: { n
 export default function Sites() {
   const [data, setData] = useState<Platforms | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.platforms().then(setData, (e) => setError(messageOf(e))); }, []);
+  useEffect(() => { server.platforms().then(setData, (e) => setError(messageOf(e))); }, []);
   return (
     <div className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-8">
       <h1 className="font-display text-5xl font-medium tracking-[-0.05em]">Sites</h1>

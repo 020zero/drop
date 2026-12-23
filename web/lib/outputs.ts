@@ -124,12 +124,14 @@ export interface Capabilities {
   silent: boolean;
   /** More than one item, so settings for one place in one recording do not apply. */
   several: boolean;
+  /** Converted inside the page: the video codecs this browser can make. null when a server does it. */
+  codecs: Codec[] | null;
 }
 
 const OPEN = { video: null, audio: null, image: null };
 
 export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: boolean): Capabilities {
-  const base: Capabilities = { blocked: OPEN, kind: "unread", heights: [], imported: false, thumbnail: true, frame: true, duration: null, sourceBitrate: null, silent: false, several: false };
+  const base: Capabilities = { blocked: OPEN, kind: "unread", heights: [], imported: false, thumbnail: true, frame: true, duration: null, sourceBitrate: null, silent: false, several: false, codecs: null };
   if (batch) return { ...base, kind: "many", several: true };
   if (!media) return base;
   const imported = Boolean(media.upload_id || media.entries?.some((entry) => entry.upload_id));
@@ -146,7 +148,7 @@ export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: 
   const frame = kind === "video" || kind === "gif";
   const recording = kind === "audio";
   return {
-    kind, imported, silent, several: chosen.length > 1, thumbnail, frame, duration: media.duration, sourceBitrate: media.audio?.bitrate ?? null, heights: media.qualities,
+    codecs: media.local?.codecs ?? null, kind, imported, silent, several: chosen.length > 1, thumbnail, frame, duration: media.duration, sourceBitrate: media.audio?.bitrate ?? null, heights: media.qualities,
     blocked: {
       video: moving || !kinds.size ? null : recording ? "This is sound only, so there is no video." : "This is a picture, so there is no video.",
       audio: !kinds.size || (!silent && (moving || recording || kinds.has("audio"))) ? null
@@ -157,8 +159,14 @@ export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: 
 }
 
 export function formatsFor(mode: Mode, caps: Capabilities): Format[] {
-  return mode === "video" && caps.kind === "gif" ? [GIF, ...FORMATS.video.filter((f) => ["mp4", "webm"].includes(f.value))] : FORMATS[mode];
+  if (caps.codecs && mode === "image") return FORMATS.image.filter((f) => f.value !== "original"); // a browser always writes a new picture
+  const possible = mode === "video" && caps.codecs ? FORMATS.video.filter((f) => f.codecs!.some((codec) => caps.codecs!.includes(codec))) : FORMATS[mode];
+  return mode === "video" && caps.kind === "gif" ? [GIF, ...possible.filter((f) => ["mp4", "webm"].includes(f.value))] : possible;
 }
+
+/** The video codecs that can be chosen for a format. */
+export const codecsFor = (format: string, caps: Capabilities): Codec[] =>
+  (FORMATS.video.find((f) => f.value === format)?.codecs ?? []).filter((codec) => !caps.codecs || caps.codecs.includes(codec));
 
 const formatOf = (draft: Draft): Format => (draft.format === "gif" ? GIF : FORMATS[draft.mode].find((f) => f.value === draft.format)) ?? FORMATS[draft.mode][0];
 
@@ -194,6 +202,7 @@ export const defaultQuality = (mode: Mode, format: string) => (mode === "image" 
 export function settingsFor(draft: Draft, caps: Capabilities): Set<Setting> {
   const list = new Set(formatOf(draft).settings);
   if (caps.several) { list.delete("trim"); list.delete("subtitles"); }
+  if (caps.codecs) list.delete("details"); // new pictures never carry them
   if (draft.mode === "image") {
     if (caps.kind === "image" || caps.kind === "mixed" || !caps.frame) list.delete("source");
     else list.delete("details"); // thumbnails and frames carry no camera details
@@ -208,7 +217,7 @@ export function settingsFor(draft: Draft, caps: Capabilities): Set<Setting> {
 
 /** A new category starts from its own defaults. Only what means the same in both is kept. */
 export function withMode(draft: Draft, mode: Mode, caps: Capabilities): Draft {
-  const format = mode === "video" && caps.kind === "gif" ? "gif" : mode === "image" && caps.imported && caps.kind === "image" ? "jpg" : FORMATS[mode][0].value;
+  const format = mode === "video" && caps.kind === "gif" ? "gif" : mode === "image" && (caps.codecs || (caps.imported && caps.kind === "image")) ? "jpg" : FORMATS[mode][0].value;
   const times = mode === "image" ? TIMES : { trimStart: draft.trimStart, trimEnd: draft.trimEnd, preciseTrim: draft.preciseTrim };
   return {
     ...DEFAULT_DRAFT, ...times, mode, format, quality: defaultQuality(mode, format), auto: false,
@@ -229,7 +238,7 @@ function settle(draft: Draft, caps: Capabilities): Draft {
     const below = format.quality === "video" && next.quality ? qualities.find((q) => q.value !== null && q.value < next.quality!) : undefined;
     next.quality = below ? below.value : defaultQuality(next.mode, next.format);
   }
-  if (next.codec && !format.codecs?.includes(next.codec)) next.codec = null;
+  if (next.codec && !codecsFor(next.format, caps).includes(next.codec)) next.codec = null;
   if (next.codec === "av1" && next.compression === "target") next.compression = "off";
   const active = settingsFor(next, caps);
   if (!active.has("trim")) Object.assign(next, TIMES);

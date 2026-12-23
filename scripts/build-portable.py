@@ -24,7 +24,7 @@ VERSION = json.loads((WEB / "package.json").read_text("utf-8"))["version"]
 NAME = f"DROP-{VERSION}"
 
 FILES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", ".env.example", "setup.ps1", "backend/run.py", "backend/requirements.txt",
-         "scripts/update-ytdlp.ps1", "docs/PLATFORMS.md", "docs/SECURITY-DESIGN.md", "docs/HOSTING.md",
+         "scripts/update-ytdlp.ps1", "docs/PLATFORMS.md", "docs/SECURITY-DESIGN.md", "docs/HOSTING.md", "docs/WEBSITE.md",
          *(f"{name}.{kind}" for name in ("start", "share", "online", "offline") for kind in ("bat", "ps1"))]
 # Packages whose code or fonts end up in the built interface.
 IN_THE_PAGE = ["next", "react", "react-dom", "scheduler", "@swc/helpers", "lucide-react", "simple-icons",
