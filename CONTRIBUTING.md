@@ -48,4 +48,10 @@ The tests need no accounts and visit no real sites. They serve real media files 
 - List a site as working in `docs/PLATFORMS.md` only after you downloaded a file from it and looked at the file.
 - New dependencies need a license that is compatible with GPL-3.0, and a line in `THIRD_PARTY_NOTICES.md`.
 
+## Release a version
+
+1. Set the version in `web/package.json`, and describe it in `CHANGELOG.md` and `docs/releases/<version>.md`.
+2. Push a tag such as `v1.0.1`. GitHub runs every test, builds the portable version and prepares a draft release.
+3. Download the ZIP from the draft, try it, and publish the draft.
+
 By contributing you agree that your work is licensed under GPL-3.0-or-later. Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
