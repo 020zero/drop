@@ -130,8 +130,9 @@ export interface Capabilities {
 
 const OPEN = { video: null, audio: null, image: null };
 
-export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: boolean): Capabilities {
-  const base: Capabilities = { blocked: OPEN, kind: "unread", heights: [], imported: false, thumbnail: true, frame: true, duration: null, sourceBitrate: null, silent: false, several: false, codecs: null };
+/** able: the video codecs of the page, for links that nobody has read yet. */
+export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: boolean, able: Codec[] | null = null): Capabilities {
+  const base: Capabilities = { blocked: OPEN, kind: "unread", heights: [], imported: false, thumbnail: true, frame: true, duration: null, sourceBitrate: null, silent: false, several: false, codecs: able };
   if (batch) return { ...base, kind: "many", several: true };
   if (!media) return base;
   const imported = Boolean(media.upload_id || media.entries?.some((entry) => entry.upload_id));
@@ -159,7 +160,7 @@ export function capabilitiesOf(media: Media | null, picked: Set<number>, batch: 
 }
 
 export function formatsFor(mode: Mode, caps: Capabilities): Format[] {
-  if (caps.codecs && mode === "image") return FORMATS.image.filter((f) => f.value !== "original"); // a browser always writes a new picture
+  if (caps.codecs && caps.imported && mode === "image") return FORMATS.image.filter((f) => f.value !== "original"); // it is on the disk already
   const possible = mode === "video" && caps.codecs ? FORMATS.video.filter((f) => f.codecs!.some((codec) => caps.codecs!.includes(codec))) : FORMATS[mode];
   return mode === "video" && caps.kind === "gif" ? [GIF, ...possible.filter((f) => ["mp4", "webm"].includes(f.value))] : possible;
 }
@@ -217,7 +218,7 @@ export function settingsFor(draft: Draft, caps: Capabilities): Set<Setting> {
 
 /** A new category starts from its own defaults. Only what means the same in both is kept. */
 export function withMode(draft: Draft, mode: Mode, caps: Capabilities): Draft {
-  const format = mode === "video" && caps.kind === "gif" ? "gif" : mode === "image" && (caps.codecs || (caps.imported && caps.kind === "image")) ? "jpg" : FORMATS[mode][0].value;
+  const format = mode === "video" && caps.kind === "gif" ? "gif" : mode === "image" && caps.imported && (caps.codecs || caps.kind === "image") ? "jpg" : FORMATS[mode][0].value;
   const times = mode === "image" ? TIMES : { trimStart: draft.trimStart, trimEnd: draft.trimEnd, preciseTrim: draft.preciseTrim };
   return {
     ...DEFAULT_DRAFT, ...times, mode, format, quality: defaultQuality(mode, format), auto: false,

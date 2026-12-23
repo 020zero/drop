@@ -90,6 +90,63 @@ export const TOOLS: Tool[] = [
   },
 ];
 
+const PATH = { question: "Where does the file travel?", answer: "From the site straight to your browser. DROP has no server in between, so the site sees your internet address, as it does when you open the page yourself." };
+const RIGHTS = { question: "May I keep it?", answer: "That depends on who made it. Only save what is yours, what its license allows, or what you have permission for." };
+
+/** Pages about one place that links come from. They exist only where the browser can really do it, and are found through /media-downloader/. */
+export const SOURCES: Tool[] = [
+  {
+    slug: "bluesky-video-downloader", name: "Bluesky", title: "Bluesky Video Downloader: Save Videos and Photos | DROP",
+    description: "Save videos and photos from a public Bluesky post, or only the sound as MP3. Works in your browser with no ads, no account and no extension.",
+    heading: "Bluesky video downloader", lead: "Paste the link of a public post to save its video, photos or sound.", accept: VIDEO, preset: { mode: "video", format: "mp4" },
+    notes: [
+      { question: "Which quality do I get?", answer: "The file that the author uploaded, not the smaller copy that plays in the app. DROP takes it from the account's own data server." },
+      { question: "How do I copy the link?", answer: "Open the post, press the share button and choose Copy link to post. A link to a profile is not enough." },
+      { question: "What about several photos?", answer: "They arrive in one ZIP, and each can also be saved alone. Tap a photo in the preview to leave it out." },
+      { question: "Why is a post refused?", answer: "Some people only show their posts to signed-in visitors. DROP respects that. Posts that only embed a GIF or a link from elsewhere have no file of their own." }, PATH, RIGHTS],
+  },
+  {
+    slug: "mastodon-video-downloader", name: "Mastodon", title: "Mastodon Video Downloader for Any Server | DROP",
+    description: "Save video, GIFs, audio and photos from public Mastodon posts on any server. Works in your browser with no ads, no account and no extension.",
+    heading: "Mastodon video downloader", lead: "Paste the link of a public post, from any Mastodon server.", accept: VIDEO, preset: { mode: "video", format: "mp4" },
+    notes: [
+      { question: "Which servers work?", answer: "Any that shows public posts to visitors, which most do. DROP asks the server in the link, so nothing has to be set up. Servers that hide posts from visitors answer with an error." },
+      { question: "Why does a GIF become an MP4?", answer: "Mastodon stores animations as silent MP4 videos. Short ones can be turned back into a GIF. For longer ones MP4 is preselected, because a GIF of them would be many times larger." },
+      { question: "Can I save only the sound?", answer: "Yes. Choose Audio, then MP3, M4A or another format. Audio posts work too." },
+      { question: "What about private posts?", answer: "They stay private. DROP only sees what every visitor sees." }, PATH, RIGHTS],
+  },
+  {
+    slug: "peertube-downloader", name: "PeerTube", title: "PeerTube Downloader: MP4 in Any Quality, or MP3 | DROP",
+    description: "Download PeerTube videos as MP4 in the quality you choose, or save only the sound as MP3. Works with any instance, in your browser, with no ads.",
+    heading: "PeerTube downloader", lead: "Paste a video link from any instance. Save it as MP4, or only its sound as MP3.", accept: VIDEO, preset: { mode: "video", format: "mp4" },
+    notes: [
+      { question: "What is better than PeerTube's own button?", answer: "For the plain video, nothing: that button is fine. DROP helps when you want MP3 or another format, a single part, the thumbnail or a still picture." },
+      { question: "Which qualities are there?", answer: "Exactly those the instance has, with their sizes. Only the one you choose is downloaded." },
+      { question: "How is the MP3 made?", answer: "Many instances keep the sound as a file of its own. DROP fetches only that and converts it on your device, so an hour of talk does not need the whole video." },
+      { question: "Why is a video refused?", answer: "Its owner has turned downloads off, it needs a password, or it is live." }, PATH, RIGHTS],
+  },
+  {
+    slug: "internet-archive-downloader", name: "Internet Archive", title: "Internet Archive Downloader: Albums as MP3 or FLAC | DROP",
+    description: "Save concerts, albums, films and recordings from archive.org. Pick the tracks and get MP3, FLAC or MP4 in one ZIP, with no ads and no account.",
+    heading: "Internet Archive downloader", lead: "Paste a link from archive.org, pick the tracks, and get them in the format you want.", accept: SOUND, preset: { mode: "audio", format: "mp3" },
+    notes: [
+      { question: "Which formats can I get?", answer: "MP3, M4A, OPUS, FLAC and WAV, or the original. If the Archive already has a good MP3, DROP takes that one, because converting it again would only cost quality." },
+      { question: "How do I get a whole concert?", answer: "Paste the link of its page, the one with /details/ in it. All tracks are selected. They arrive in one ZIP, numbered and with their titles." },
+      { question: "What about films?", answer: "They work too. Old AVI and MPEG files take too long to convert in a browser, so DROP offers the Archive's MP4 version and says so." },
+      { question: "Why is an item refused?", answer: "The Archive only lends or streams some items. DROP does not go around that. Links to a whole collection are not read either, only to one item in it." }, PATH, RIGHTS],
+  },
+  {
+    slug: "wikimedia-commons-downloader", name: "Wikimedia Commons", title: "Wikimedia Commons Downloader: Files and Categories | DROP",
+    description: "Save pictures, video and sound from Wikimedia Commons, one file or a category as a ZIP, and convert WEBM to MP4 or OGG to MP3 on the way. No ads.",
+    heading: "Wikimedia Commons downloader", lead: "Paste a file or a category. Get the original, or a format your programs can open.", accept: "image/*,video/*,audio/*", preset: { mode: "image", format: "original" },
+    notes: [
+      { question: "Can I save a whole category?", answer: "Up to 60 files of it at once, as one ZIP. Files in its subcategories are not included." },
+      { question: "Why convert at all?", answer: "Commons only keeps open formats, so its videos are WEBM or OGV and its sounds are often OGG. Many phones and editors want MP4 and MP3 instead." },
+      { question: "Do links from Wikipedia work?", answer: "Yes, if the picture is on Commons, which most are. Click a picture in an article and copy the address then." },
+      { question: "Do I have to name the author?", answer: "Usually. Nearly every file has a license that asks for it. The file's page on Commons shows the name and the license." }, PATH],
+  },
+];
+
 export const SITE = "https://020zero.github.io";
 export const BASE = process.env.NEXT_PUBLIC_DROP_BASE ?? "";
 export const address = (slug = "") => `${SITE}${BASE}/${slug ? `${slug}/` : ""}`;

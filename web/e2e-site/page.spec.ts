@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { TOOLS } from "../lib/tools";
+import { SOURCES, TOOLS } from "../lib/tools";
 import { file } from "./fixtures";
 
 const { origin: ORIGIN } = new URL(process.env.DROP_SITE_URL ?? "http://localhost:8130/drop/");
@@ -76,14 +76,14 @@ test("the converter for old formats works without internet once it was used", as
 test("a link explains itself and offers DROP, without a download button @every", async ({ page }) => {
   await page.goto("");
   await page.getByRole("textbox").fill("https://www.youtube.com/watch?v=abc123");
-  await expect(page.getByText("Links need DROP on your computer")).toBeVisible();
+  await expect(page.getByText("YouTube links need the DROP app")).toBeVisible();
   await expect(page.locator("form button[type=submit]")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Get DROP for Windows" })).toHaveAttribute("href", "https://github.com/020zero/drop/releases/latest");
   await expect(page.getByRole("link", { name: "Open in my DROP" })).toHaveAttribute("href", `http://localhost:8000/#link=${encodeURIComponent("https://www.youtube.com/watch?v=abc123")}`);
   await page.getByRole("textbox").press("Enter");
-  await expect(page.getByText("Links need DROP on your computer")).toBeVisible();
+  await expect(page.getByText("YouTube links need the DROP app")).toBeVisible();
   await page.getByRole("textbox").fill("");
-  await expect(page.getByText("Links need DROP on your computer")).toHaveCount(0);
+  await expect(page.getByText("YouTube links need the DROP app")).toHaveCount(0);
 });
 
 test("a conversion can be cancelled, repeated and deleted", async ({ page }) => {
@@ -118,7 +118,7 @@ test("the queue survives a visit to another tool", async ({ page }) => {
   await expect(page.getByRole("link", { name: /^Save / })).toBeVisible();
 });
 
-for (const { slug, heading, title, description } of [...TOOLS, { slug: "", heading: "Less clicking. More converting.", title: "", description: "" }, { slug: "media-downloader", heading: "Open-source media downloader", title: "", description: "" }]) {
+for (const { slug, heading, title, description } of [...TOOLS, ...SOURCES, { slug: "privacy", heading: "Privacy", title: "", description: "" }, { slug: "", heading: "Less clicking. More converting.", title: "", description: "" }, { slug: "media-downloader", heading: "Open-source media downloader", title: "", description: "" }]) {
   test(`/${slug} is ready for search and for phones`, async ({ page, request }) => {
     const html = await (await request.get(slug ? `${slug}/` : "")).text();
     const path = `https://020zero.github.io/drop/${slug ? `${slug}/` : ""}`;

@@ -1,5 +1,5 @@
 import type { JobOptions } from "../../types";
-import { planAudio, planVideo, Refused, shortSide, windowOf, type Facts, type Progress } from "./plan";
+import { planAudio, planVideo, Refused, shortSide, windowOf, type About, type Facts, type Progress } from "./plan";
 
 /*
  * FFmpeg as WebAssembly, for what the browser cannot do itself: old formats, GIFs and even volume.
@@ -101,7 +101,10 @@ export const bridgeArgs = (facts: Facts, options: JobOptions): string[] => [
   "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-map_metadata", options.embed_metadata === false ? "-1" : "0", "-f", "matroska",
 ];
 
-export function videoArgs(facts: Facts, options: JobOptions): string[] {
+/** Title and name from the site, for a file that has none of its own. A file made by a camera or an app rarely has one. */
+const named = (options: JobOptions, about?: About) => options.embed_metadata === false ? [] : [...(about?.title ? ["-metadata", `title=${about.title}`] : []), ...(about?.artist ? ["-metadata", `artist=${about.artist}`] : [])];
+
+export function videoArgs(facts: Facts, options: JobOptions, about?: About): string[] {
   const plan = planVideo(facts, options);
   const { container } = options;
   const video = plan.copyVideo ? ["-c:v", "copy"]
@@ -110,12 +113,13 @@ export function videoArgs(facts: Facts, options: JobOptions): string[] {
   const tag = (plan.copyVideo ? facts.vcodec : plan.codec) === "h265" && container !== "mkv" ? ["-tag:v", "hvc1"] : [];
   return [
     ...cut(options, facts), "-i", "/in/source", "-map", "0:V:0", ...(facts.acodec ? ["-map", "0:a:0"] : []), ...video, ...tag, ...audio,
-    "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...(container === "mp4" || container === "mov" ? ["-movflags", "+faststart"] : []),
+    "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...named(options, about), ...(container === "mp4" || container === "mov" ? ["-movflags", "+faststart"] : []),
     ...(plan.copyVideo ? ["-avoid_negative_ts", "make_zero"] : []), "-f", container === "mkv" ? "matroska" : container,
   ];
 }
 
-export function audioArgs(facts: Facts, options: JobOptions): { args: string[]; ext: string } {
+/** cover: a picture at /cover.jpg to put into the file. */
+export function audioArgs(facts: Facts, options: JobOptions, about?: About, cover = false): { args: string[]; ext: string } {
   const plan = planAudio(facts, options);
   const encoder: Record<string, string[]> = {
     pcm: ["-c:a", plan.deep ? "pcm_s24le" : "pcm_s16le"], flac: ["-c:a", "flac", "-sample_fmt", plan.deep ? "s32" : "s16"],
@@ -125,7 +129,7 @@ export function audioArgs(facts: Facts, options: JobOptions): { args: string[]; 
   const rate = plan.sampleRate ?? (options.normalize ? (plan.codec === "opus" ? 48_000 : Math.min(facts.sampleRate ?? 48_000, 48_000)) : null);
   const encode = plan.copy ? ["-c:a", "copy"] : [...(options.normalize ? ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"] : []), ...encoder[plan.codec], ...(rate ? ["-ar", String(rate)] : []), ...(plan.channels ? ["-ac", String(plan.channels)] : [])];
   const muxer: Record<string, string> = { m4a: "ipod", aac: "adts", mka: "matroska" };
-  return { ext: plan.ext, args: [...cut(options, facts), "-i", "/in/source", "-map", "0:a:0", ...encode, "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...(plan.ext === "mp3" ? ["-id3v2_version", "3"] : []), "-f", muxer[plan.ext] ?? plan.ext] };
+  return { ext: plan.ext, args: [...cut(options, facts), "-i", "/in/source", ...(cover ? ["-i", "/cover.jpg"] : []), "-map", "0:a:0", ...(cover ? ["-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"] : []), ...encode, "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...named(options, about), ...(plan.ext === "mp3" ? ["-id3v2_version", "3"] : []), "-f", muxer[plan.ext] ?? plan.ext] };
 }
 
 /** Two passes, because an animation needs its own palette to keep its colours. */

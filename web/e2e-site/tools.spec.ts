@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -254,4 +254,13 @@ test("several files at once, one row each", async ({ page }) => {
   await add(page, "", "photo.png", "song.mp3", "colours.mp4");
   await page.locator("form button[type=submit]").click();
   await expect(page.getByRole("link", { name: /^Save / })).toHaveCount(3, { timeout: 40_000 });
+});
+
+test("an Ogg video keeps its picture", async ({ page }) => {
+  test.skip(!existsSync(file("old.ogv")), "this FFmpeg cannot write Theora");
+  await add(page, "video-converter/", "old.ogv");
+  await expect(page.locator("form")).toContainText("360p");
+  const { path } = await save(page);
+  expect(stream(path, "video")).toMatchObject({ codec_name: "h264", height: 360 });
+  expect(stream(path, "audio")).toMatchObject({ codec_name: "aac" });
 });

@@ -3,6 +3,7 @@
 import { Check, ImagePlay, Music, Play, RotateCw, X } from "lucide-react";
 import { engine } from "@/lib/engine";
 import { bytes, clock, prettyUrl } from "@/lib/format";
+import { RELEASE } from "@/lib/hosted";
 import type { Entry, Media } from "@/lib/types";
 import { Checkbox } from "./fields";
 import { Thumb } from "./thumb";
@@ -128,16 +129,18 @@ export function PlaylistPreview({ media, selected, onSelect }: { media: Media; s
   );
 }
 
-export function BatchPreview({ links, onRemove }: { links: string[]; onRemove: (link: string) => void }) {
+export function BatchPreview({ links, closed, onRemove }: { links: string[]; /** The site's name when this page cannot read a link. */ closed: (link: string) => string | null; onRemove: (link: string) => void }) {
+  const left = links.filter(closed).length;
   return (
     <div className="animate-enter">
-      <p className="meta pb-2">{links.length} links, one set of options for all</p>
+      <p className="meta pb-2">{links.length - left} {links.length - left === 1 ? "link" : "links, one set of options for all"}</p>
       <ul className="max-h-60 overflow-y-auto rounded-[10px] border border-line bg-field pl-4">
         {links.map((link) => {
           const { host, path } = prettyUrl(link);
           return (
             <li key={link} className="flex items-center gap-2 border-line not-first:border-t">
               <span className="min-w-0 flex-1 truncate text-sm">{host}<span className="text-muted">{path}</span></span>
+              {closed(link) && <a href={RELEASE} className="shrink-0 rounded text-[13px] text-muted underline decoration-line-strong underline-offset-4 hover:text-ink">Needs the app</a>}
               <button type="button" onClick={() => onRemove(link)} className="icon-button" aria-label={`Remove ${host}${path}`}><X size={16} strokeWidth={1.75} /></button>
             </li>
           );
