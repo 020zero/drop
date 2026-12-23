@@ -43,7 +43,7 @@ function Bar({ job }: { job: Job }) {
 
 /** Memoised: progress of one download redraws only its own row. */
 export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
-  job: Job; onRemoved?: (id: string) => void; /** The server refused to delete it. */ onKept?: (error: unknown) => void; when?: string;
+  job: Job; onRemoved?: (id: string) => void; /** The server refused to delete it. */ onKept?: (error: unknown, id: string) => void; when?: string;
 }) {
   const { retry, cancel, remove } = useQueueActions();
   const sending = job.id.startsWith("new-");
@@ -79,7 +79,7 @@ export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
               </button>
             )}
             {!active && (
-              <button type="button" onClick={() => { onRemoved?.(job.id); attempt(() => remove(job.id).catch((e) => { onKept?.(e); throw e; })); }} className="icon-button ml-1" aria-label={`Delete ${job.title}`}>
+              <button type="button" onClick={() => { onRemoved?.(job.id); attempt(() => remove(job.id).catch((e) => { onKept?.(e, job.id); throw e; })); }} className="icon-button ml-1" aria-label={`Delete ${job.title}`}>
                 <Trash2 {...ICON} />
               </button>
             )}

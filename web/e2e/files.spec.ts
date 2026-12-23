@@ -187,3 +187,17 @@ test("quick clicks reach the server in order, and a new download never shows up 
   const { jobs } = await (await page.request.get("/api/jobs")).json();
   expect(jobs.map((job: { status: string }) => job.status)).toEqual(["cancelled"]);
 });
+
+test("a deleted download does not come back when the server is slow to delete it", async ({ page }) => {
+  await add(page, "photo.png");
+  await save(page);
+  await page.getByRole("link", { name: "History" }).click();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  const past = page.locator("main li").filter({ hasText: "photo" });
+  await expect(past).toHaveCount(1);
+  await page.route(/\/api\/jobs\/[^/]+$/, async (route) => { await new Promise((r) => setTimeout(r, 1000)); await route.continue(); });
+  await page.getByRole("button", { name: /^Delete photo/ }).click();
+  for (let i = 0; i < 20; i += 1) { expect(await past.count()).toBe(0); await page.waitForTimeout(100); }
+  await page.reload();
+  await expect(page.getByText("Finished downloads will be listed here.")).toBeVisible();
+});

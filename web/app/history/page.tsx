@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { JobRow } from "@/components/job-row";
 import { api, isAbort, messageOf } from "@/lib/api";
 import { useQueue } from "@/lib/queue";
@@ -16,6 +16,12 @@ export default function History() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [reload, setReload] = useState(0);
+  // Deleted here. An answer that the server gave a moment before the deletion must not bring them back.
+  const gone = useRef(new Set<string>());
+  const current = useCallback((result: { jobs: Job[]; total: number }) => {
+    const jobs = result.jobs.filter((job) => !gone.current.has(job.id));
+    return { jobs, total: result.total - (result.jobs.length - jobs.length) };
+  }, []);
   // Refetch when something finishes while this page is open.
   const finished = live.filter((job) => job.finished_at).map((job) => job.id).join();
 
@@ -23,23 +29,23 @@ export default function History() {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api.history(query, 0, controller.signal).then(
-        (result) => { setList(result); setError(null); },
+        (result) => { setList(current(result)); setError(null); },
         (e) => { if (!isAbort(e)) setError(messageOf(e)); },
       );
     }, query ? 200 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, finished, reload]);
+  }, [query, finished, reload, current]);
 
-  const kept = useCallback((e: unknown) => { setError(messageOf(e)); setReload((n) => n + 1); }, []);
-  const more = () => list && api.history(query, list.jobs.length).then(
+  const kept = useCallback((e: unknown, id?: string) => { if (id) gone.current.delete(id); setError(messageOf(e)); setReload((n) => n + 1); }, []);
+  const more = () => list && api.history(query, list.jobs.length).then(current).then(
     (result) => setList({ total: result.total, jobs: [...list.jobs, ...result.jobs.filter((j) => !list.jobs.some((k) => k.id === j.id))] }),
     (e) => setError(messageOf(e)),
   );
-  const removed = useCallback((id: string) => setList((l) => l && { total: l.total - 1, jobs: l.jobs.filter((j) => j.id !== id) }), []);
+  const removed = useCallback((id: string) => { gone.current.add(id); setList((l) => l && { total: l.total - 1, jobs: l.jobs.filter((j) => j.id !== id) }); }, []);
   const clear = () => {
     setList({ jobs: [], total: 0 });
     setConfirming(false);
-    api.clearHistory().catch(kept);
+    api.clearHistory().then(() => setReload((n) => n + 1), kept);
   };
 
   return (
