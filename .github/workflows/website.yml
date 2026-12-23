@@ -20,6 +20,11 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      browsers: ${{ steps.browsers.outputs.list }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -33,6 +38,27 @@ jobs:
         working-directory: web
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with: { path: web/out-web }
+      # GitHub has few free Macs. A pull request already tests there, so the same sources are not tested on a Mac twice.
+      # Everything else, and any doubt, gets the full set. Chrome and Firefox always test the files that get published.
+      - name: Choose the browsers
+        id: browsers
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          list='["chrome","firefox","webkit"]'
+          sources() { gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '[.tree[] | select(.path == "web" or .path == "LICENSE") | .sha] | join(" ")'; }
+          here=$(git rev-parse HEAD:LICENSE HEAD:web | paste -sd ' ')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/website.yml/runs?event=pull_request&status=success&per_page=20" \
+            --jq '.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY) | "\(.id) \(.head_sha)"' || true)
+          while read -r run commit; do
+            [ -n "$run" ] && [ "$(sources "$commit")" = "$here" ] || continue
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '[.jobs[] | select(.name == "Tests in webkit" and .conclusion == "success")] | length')
+            if [ "$passed" = 1 ]; then
+              list='["chrome","firefox"]'
+              echo "The same sources passed on a Mac in [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)." | tee -a "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done <<< "$runs"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
 
   test:
     name: Tests in ${{ matrix.browser }}
@@ -40,11 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { browser: chrome, system: ubuntu-latest }
-          - { browser: firefox, system: ubuntu-latest }
-          - { browser: webkit, system: macos-latest }
-    runs-on: ${{ matrix.system }}
+        browser: ${{ fromJSON(needs.build.outputs.browsers) }}
+    runs-on: ${{ matrix.browser == 'webkit' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
