@@ -3,7 +3,7 @@ name: Website
 # Builds the website, converts real files with it in three browser engines, and only then publishes it on GitHub Pages.
 on:
   push:
-    branches: [main, website]
+    branches: [main]
     paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]
   pull_request:
     paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]

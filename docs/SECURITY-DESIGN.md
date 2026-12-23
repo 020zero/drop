@@ -30,6 +30,14 @@ Workers run as your Windows user. They are separated from the server, but they a
 
 **The normal mode has no accounts and one shared queue.** Do not put it on a network or the internet. Use public mode for that.
 
+## The website
+
+[The website](WEBSITE.md) has no server that could be attacked through a link. The visitor's browser makes the requests, so they cannot reach DROP's or anyone else's internal network from outside, and browsers do not let the page read a site that has not allowed it.
+
+- Links are still checked, also after redirects, so that a link cannot make the browser talk to devices in the visitor's own network. A browser does not tell a page which address a name leads to, so a public name that points to a private address is not recognised. Reading an answer from there would still need that device's permission, and current Chrome and Firefox ask the visitor first.
+- Files are recognised by their content, with limits on size and time. They are opened in a worker that is closed afterwards, inside the browser's own sandbox.
+- No cookies are sent along. Names and titles from other sites are only ever shown as text, and are cleaned before they become file names.
+
 ## Public mode
 
 [Public mode](HOSTING.md) lets strangers share one server.
