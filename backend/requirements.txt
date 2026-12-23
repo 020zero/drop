@@ -1,0 +1,4 @@
+# yt-dlp needs frequent updates as sites change. Run scripts/update-ytdlp.ps1.
+fastapi==0.168.4
+uvicorn==0.58.0
+yt-dlp[default]==2026.12.12

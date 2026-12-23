@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# No job needs a secret or visits a media site. The tests serve their own files from the runner.
+jobs:
+  windows:
+    name: Tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Install the way a user does
+        shell: powershell
+        run: .\setup.ps1
+      - name: Backend tests
+        shell: powershell
+        run: .\scripts\test.ps1
+      - name: Types
+        working-directory: web
+        run: npx tsc --noEmit
+      - name: Browser tests
+        working-directory: web
+        run: |
+          npx playwright install chromium
+          npx playwright test
+
+  portable:
+    name: Portable version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Build
+        shell: powershell
+        run: |
+          .\setup.ps1
+          .\.venv\Scripts\python.exe scripts\build-portable.py
+      - name: Start it from a clean folder and convert a file
+        shell: powershell
+        run: |
+          Expand-Archive (Get-Item dist\DROP-*-windows-x64.zip) 'C:\DROP test'
+          $folder = (Get-ChildItem 'C:\DROP test' -Directory)[0].FullName
+          Start-Process (Join-Path $folder 'start.bat') -ArgumentList '-NoBrowser' -WorkingDirectory $folder
+          for ($i = 0; $i -lt 300; $i++) { try { Invoke-WebRequest http://localhost:8000/api/health -UseBasicParsing | Out-Null; break } catch { Start-Sleep 1 } }
+          & .\.venv\Scripts\python.exe scripts\smoke.py
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable
+          path: dist/DROP-*-windows-x64.zip*
+          if-no-files-found: error
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build and start
+        run: docker compose up --build --detach
+      - name: Convert a file
+        run: python3 scripts/smoke.py
+      - name: Backend tests inside the image
+        run: |
+          docker run --rm --user root --volume "$PWD/backend:/app/backend" --workdir /app/backend --entrypoint sh drop:local \
+            -c "pip install --quiet --root-user-action=ignore -r requirements-dev.txt && python -m pytest"
+      - name: Logs
+        if: failure()
+        run: docker compose logs

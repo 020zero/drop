@@ -1,0 +1,61 @@
+# Settings and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.cloudflared/
+cookies*.txt
+*.cookies
+
+# DROP's own data: history, finished files, uploads, logs, tunnel addresses
+/data/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+
+# Downloaded tools and packages
+/.tools/
+/.venv/
+/runtime/
+node_modules/
+
+# Builds and caches
+/dist/
+/web/.next/
+/web/out/
+/web/out-public/
+/web/next-env.d.ts
+/web/AGENTS.md
+/web/CLAUDE.md
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Test results can contain screenshots, links and file names
+/web/test-results/
+/web/playwright-report/
+
+# Media and archives
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.mp3
+*.m4a
+*.aac
+*.opus
+*.flac
+*.wav
+*.zip
+*.part
+
+# Editors and operating systems
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,45 @@
+# DROP on a server that anyone can open. See docs/HOSTING.md.
+#   docker compose -f compose.public.yaml up -d --build
+services:
+  drop:
+    build:
+      context: .
+      args: { NEXT_PUBLIC_DROP_HOSTED: "1" }
+    image: drop:public
+    # Only the web server below can reach it.
+    ports: ["127.0.0.1:8000:8000"]
+    env_file: [.env]
+    environment:
+      DROP_PUBLIC: "1"
+      DROP_BEHIND_PROXY: "1"
+      DROP_ALLOWED_HOSTS: "${DROP_DOMAIN:?Set DROP_DOMAIN in .env},127.0.0.1"
+      DROP_PORT: "8000"
+      DROP_BIND: 0.0.0.0
+      DROP_DATA_DIR: /data
+    volumes: ["drop-data:/data"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 8g
+    pids_limit: 384
+    logging: &logs
+      options: { max-size: 10m, max-file: "3" }
+
+  web:
+    image: caddy:2
+    # Sees visitors' real addresses, which the limits depend on.
+    network_mode: host
+    environment:
+      DROP_DOMAIN: "${DROP_DOMAIN}"
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+
+volumes:
+  drop-data:
+  caddy-data:

@@ -1,0 +1,20 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-23
+
+First public release.
+
+### Included
+
+- One field for every link. DROP detects videos, audio, photos, GIFs, posts with several files and playlists.
+- Video as MP4, MKV, WebM or MOV, audio as MP3, M4A, AAC, Opus, FLAC, WAV or the original, and images as published or as JPG, PNG or WebP.
+- Trimming, compression, target size, codec, subtitles, thumbnails, video frames, loudness, sample rate, channels, resizing and control over tags and camera details.
+- Conversion of your own files.
+- A queue with live progress, cancel and retry, and a searchable history.
+- Protection against links to private networks, separate worker processes with limits, and automatic cleanup.
+- A public mode in which every browser has its own queue, and scripts for a temporary link through Cloudflare.
+- A portable version for Windows that brings its own Python.
+
+[1.0.0]: https://github.com/020zero/drop/releases/tag/v1.0.0

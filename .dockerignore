@@ -1,0 +1,12 @@
+*
+!backend/requirements.txt
+!backend/run.py
+!backend/app
+!web
+**/__pycache__
+web/node_modules
+web/.next
+web/out
+web/out-public
+web/test-results
+web/playwright-report

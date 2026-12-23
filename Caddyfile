@@ -1,0 +1,13 @@
+# Gets and renews the HTTPS certificate by itself.
+{
+	admin off
+}
+
+{$DROP_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	@text path /_next/* *.svg
+	encode @text zstd gzip
+	reverse_proxy 127.0.0.1:8000 {
+		flush_interval -1
+	}
+}

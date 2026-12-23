@@ -1,0 +1,14 @@
+name: Idea
+description: Something DROP should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Ways around DRM, logins, paywalls or bot checks are not accepted.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?

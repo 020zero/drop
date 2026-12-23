@@ -1,0 +1,25 @@
+name: A site does not work
+description: A link from a site is refused or gives the wrong result.
+labels: [site]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send this
+      options:
+        - label: I updated yt-dlp with `scripts\update-ytdlp.ps1` and restarted DROP.
+          required: true
+        - label: The link is public, needs no account, and I may download what it shows.
+          required: true
+        - label: The site is not listed under "Does not work" in docs/PLATFORMS.md.
+          required: true
+  - type: input
+    id: link
+    attributes:
+      label: Public link
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What does DROP show?
+    validations: { required: true }
