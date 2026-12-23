@@ -39,7 +39,7 @@ export default function setup() {
   make("tagged.mp3", "-i", file("song.mp3"), "-i", join(MEDIA, "cover.jpg"), "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-metadata", "title=A Test Song", "-metadata", "artist=Someone");
   make("photo.bmp", "-i", file("photo.png")); 
   // Not every FFmpeg can write these. The tests that need them only run where it can.
-  const optional: typeof make = (...args) => { try { return make(...args); } catch { return false; } };
+  const optional = (...args: Parameters<typeof make>) => { try { make(...args); } catch { /* left out */ } };
   optional("photo.webp", "-i", file("photo.png")); optional("photo.avif", "-i", file("photo.png"), "-c:v", "libaom-av1", "-still-picture", "1", "-cpu-used", "8", "-frames:v", "1");
   make("plain.jpg", "-i", file("photo.png"), "-frames:v", "1", "-q:v", "2");
   // A photo that names its camera, as phones write it: one entry (Make, 0x010f) in a TIFF block right after the start.
