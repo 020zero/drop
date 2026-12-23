@@ -72,7 +72,11 @@ Nothing is added to your PATH and no administrator rights are needed. To uninsta
 
 ### Docker
 
-The Docker files have not been verified yet.
+```powershell
+docker compose up --build
+```
+
+Then open <http://localhost:8000>. The container runs without root, with a read-only file system and no extra privileges. It is built and tested on Linux with every change.
 
 ## Features
 
@@ -162,7 +166,7 @@ DROP is not affiliated with any of the sites it can read. Their names and logos 
 DROP is one program on one port. FastAPI serves the ready-built interface and the API, and starts a separate process for every task.
 
 ```mermaid
-flowchart LR
+flowchart TD
   browser["Browser<br>Next.js interface"] -->|"localhost:8000"| server["Server<br>FastAPI, queue, SQLite"]
   server -->|"one process per task"| worker["Worker<br>yt-dlp, FFmpeg"]
   worker -->|"only way out"| proxy["Proxy<br>refuses private addresses"]

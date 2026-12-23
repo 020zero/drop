@@ -2,7 +2,7 @@
 
 DROP needs a real server: Python, FFmpeg, and room for large temporary files. Static hosts such as Vercel, Netlify or GitHub Pages cannot run it.
 
-**Status:** the temporary link below was tested over the internet from Windows. The Docker files and the server script have not been run on a server yet.
+**Status:** the temporary link below was tested over the internet from Windows. The Docker image is built and tested automatically, but `compose.public.yaml`, Caddy and the server script have not been run on a real server yet.
 
 ## A temporary link from this PC
 

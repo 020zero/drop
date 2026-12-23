@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $backend = Join-Path (Split-Path $PSScriptRoot) 'backend'
 $python = Join-Path (Split-Path $PSScriptRoot) '.venv\Scripts\python.exe'
-& $python -c 'import pytest, httpx' 2>$null
-if ($LASTEXITCODE -ne 0) { & $python -m pip install --quiet --disable-pip-version-check -r (Join-Path $backend 'requirements-dev.txt') }
+$packages = Join-Path (Split-Path $PSScriptRoot) '.venv\Lib\site-packages'
+if (-not (Test-Path "$packages\pytest") -or -not (Test-Path "$packages\httpx")) { & $python -m pip install --quiet --disable-pip-version-check -r (Join-Path $backend 'requirements-dev.txt') }
 $runs = Get-ChildItem (Join-Path $backend 'tests\test_*.py') | ForEach-Object {
     $log = New-TemporaryFile
     $process = Start-Process $python -ArgumentList '-m', 'pytest', "tests/$($_.Name)", '--tb=short' `

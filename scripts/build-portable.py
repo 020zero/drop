@@ -103,6 +103,8 @@ def main() -> None:
 
     text = [p for p in stage.rglob("*") if p.is_file()]
     for path in text:  # a build must not carry traces of the computer that made it
+        if path.suffix in (".pyd", ".dll", ".exe"):
+            continue  # built by others, some of them on the same kind of machine
         content = path.read_bytes()
         for trace in (str(ROOT), str(ROOT).replace("\\", "/"), str(ROOT).replace("\\", "\\\\"), str(Path.home())):
             if trace.encode() in content:
