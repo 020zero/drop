@@ -54,12 +54,22 @@ jobs:
           .\setup.ps1
           .\.venv\Scripts\python.exe scripts\build-portable.py
       - name: Start it from a clean folder and convert a file
+        timeout-minutes: 8
         shell: powershell
         run: |
-          Expand-Archive (Get-Item dist\DROP-*-windows-x64.zip) 'C:\DROP test'
+          New-Item -ItemType Directory 'C:\DROP test' | Out-Null
+          tar -xf (Get-Item dist\DROP-*-windows-x64.zip).FullName -C 'C:\DROP test'
           $folder = (Get-ChildItem 'C:\DROP test' -Directory)[0].FullName
-          Start-Process (Join-Path $folder 'start.bat') -ArgumentList '-NoBrowser' -WorkingDirectory $folder
-          for ($i = 0; $i -lt 300; $i++) { try { Invoke-WebRequest http://localhost:8000/api/health -UseBasicParsing | Out-Null; break } catch { Start-Sleep 1 } }
+          Write-Host "Starting $folder"
+          $command = '/c ""{0}\start.bat" -NoBrowser > "C:\drop.log" 2>&1"' -f $folder
+          Start-Process cmd.exe -ArgumentList $command -WorkingDirectory $folder -WindowStyle Hidden
+          $ready = $false
+          $limit = (Get-Date).AddMinutes(5)
+          while (-not $ready -and (Get-Date) -lt $limit) {
+            try { Invoke-WebRequest http://localhost:8000/api/health -UseBasicParsing -TimeoutSec 3 | Out-Null; $ready = $true } catch { Start-Sleep 1 }
+          }
+          Get-Content 'C:\drop.log'
+          if (-not $ready) { throw 'DROP did not start' }
           & .\.venv\Scripts\python.exe scripts\smoke.py
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
