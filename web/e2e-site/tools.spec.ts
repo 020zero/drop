@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { decodes, file, pixel, probe, shown } from "./fixtures";
+import { decodes, file, pixel, played, probe, shown } from "./fixtures";
 
 /* Real files go through the published page with no server behind it, and what the browser saved is inspected with FFprobe. */
 
@@ -16,7 +16,9 @@ const add = async (page: Page, path: string, ...names: string[]) => {
   await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
 };
 const save = async (page: Page) => {
-  const saved = page.waitForEvent("download", { timeout: 50_000 });
+  const said: string[] = [];
+  page.on("console", (message) => { if (message.type() !== "log") said.push(message.text()); });
+  const saved = page.waitForEvent("download", { timeout: 45_000 }).catch(async () => { throw new Error(`Nothing was saved. The queue says: ${await page.locator("main li").first().innerText()}\n${said.join("\n")}`); });
   await page.locator("form button[type=submit]").click();
   const failed = page.locator("li .text-error").first();
   const download = await Promise.race([saved, failed.waitFor({ timeout: 50_000 }).then(async () => { throw new Error(await failed.innerText()); })]);
@@ -43,7 +45,7 @@ for (const [format, codec, quality] of [["MP3", "mp3", "256 kbps"], ["M4A", "aac
     await pick(page, "Quality", quality);
     const { path } = await save(page);
     expect(stream(path, "audio").codec_name).toBe(codec);
-    expect(Math.abs(length(path) - 5)).toBeLessThan(0.2);
+    expect(Math.abs((format === "AAC" ? played(path) : length(path)) - 5)).toBeLessThan(0.2);
     if (format === "MP3") expect(Number(stream(path, "audio").bit_rate)).toBe(256_000);
   });
 }

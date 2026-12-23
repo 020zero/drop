@@ -10,6 +10,8 @@ export const file = (name: string) => (existsSync(join(MEDIA, name)) ? join(MEDI
 export { probe };
 /** Reads every frame. Damaged output fails here even when its header looks right. */
 export const decodes = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "error", "-xerror", "-i", path, "-f", "null", "-"], { stdio: "pipe", encoding: "utf8" });
+/** Seconds of sound, counted. A bare AAC file does not say how long it is, and FFprobe only guesses. */
+export const played = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1e8 }).length / 16_000;
 /** The size a player shows, with the turn that phones store beside the picture. */
 export const shown = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "error", "-i", path, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1e8 }).subarray(16, 24).reduce<number[]>((size, byte, i) => { size[i >> 2] = (size[i >> 2] ?? 0) * 256 + byte; return size; }, []);
 /** One pixel as [r, g, b]. */
@@ -35,7 +37,10 @@ export default function setup() {
   make("deep.flac", "-f", "lavfi", "-i", "sine=440:r=96000:d=3", "-ac", "2", "-sample_fmt", "s32", "-c:a", "flac");
   make("cover.jpg", "-f", "lavfi", "-i", "color=red:s=300x300", "-frames:v", "1");
   make("tagged.mp3", "-i", file("song.mp3"), "-i", join(MEDIA, "cover.jpg"), "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-metadata", "title=A Test Song", "-metadata", "artist=Someone");
-  make("photo.bmp", "-i", file("photo.png")); make("photo.webp", "-i", file("photo.png")); make("photo.avif", "-i", file("photo.png"), "-c:v", "libaom-av1", "-still-picture", "1", "-cpu-used", "8", "-frames:v", "1");
+  make("photo.bmp", "-i", file("photo.png")); 
+  // Not every FFmpeg can write these. The tests that need them only run where it can.
+  const optional: typeof make = (...args) => { try { return make(...args); } catch { return false; } };
+  optional("photo.webp", "-i", file("photo.png")); optional("photo.avif", "-i", file("photo.png"), "-c:v", "libaom-av1", "-still-picture", "1", "-cpu-used", "8", "-frames:v", "1");
   make("plain.jpg", "-i", file("photo.png"), "-frames:v", "1", "-q:v", "2");
   // A photo that names its camera, as phones write it: one entry (Make, 0x010f) in a TIFF block right after the start.
   const maker = Buffer.from("SECRETCAMERA\0");
