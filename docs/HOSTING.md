@@ -1,6 +1,6 @@
 # Hosting DROP for anyone
 
-DROP needs a real server: Python, FFmpeg, and room for large temporary files. Static hosts such as Vercel, Netlify or GitHub Pages cannot run it.
+DROP needs a real server: Python, FFmpeg, and room for large temporary files. Static hosts such as Vercel, Netlify or GitHub Pages cannot run it. [The website](WEBSITE.md) is a smaller version that needs no server, and says how to connect one later.
 
 **Status:** the temporary link below was tested over the internet from Windows. The Docker image is built and tested automatically, but `compose.public.yaml`, Caddy and the server script have not been run on a real server yet.
 

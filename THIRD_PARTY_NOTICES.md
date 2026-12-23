@@ -32,9 +32,21 @@ pytest (MIT) and HTTPX (BSD-3-Clause) are only used for the tests.
 | Simple Icons | CC0-1.0 |
 | Inter, JetBrains Mono, Space Grotesk, packaged by Fontsource | SIL Open Font License 1.1 |
 
-Build tools such as TypeScript, Playwright (Apache-2.0), Lightning CSS (MPL-2.0), sharp and libvips (Apache-2.0, LGPL-3.0-or-later) and caniuse-lite (CC-BY-4.0) are installed by npm and are not part of the built interface.
+Build tools such as TypeScript, esbuild (MIT), Playwright (Apache-2.0), Lightning CSS (MPL-2.0), sharp and libvips (Apache-2.0, LGPL-3.0-or-later) and caniuse-lite (CC-BY-4.0) are installed by npm and are not part of the built interface.
 
 The logos of YouTube, Instagram and other services are trademarks of their owners. They only show which links DROP can read. DROP is not affiliated with or endorsed by any of them.
+
+## The website
+
+<https://020zero.github.io/drop/> also contains the work below, which is not in the desktop version. Their full license texts are in [licenses.txt](https://020zero.github.io/drop/licenses.txt) there.
+
+| Package | License |
+| --- | --- |
+| Mediabunny and its MP3, AAC and FLAC encoders | MPL-2.0 |
+| [LAME](https://lame.sourceforge.io), inside the MP3 encoder | LGPL-2.0-or-later |
+| FFmpeg, inside the AAC encoder | LGPL-2.1-or-later |
+| libFLAC, inside the FLAC encoder | BSD-3-Clause |
+| FFmpeg with x264, x265 and other parts, as `@ffmpeg/core` | GPL-2.0-or-later. Its source and build steps are at [ffmpegwasm/ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10) |
 
 ## Programs that DROP runs
 

@@ -2,14 +2,15 @@
 
 import { Download, FileText, Image as ImageIcon, RotateCw, Trash2, X } from "lucide-react";
 import { memo, useState } from "react";
-import { archiveUrl, fileUrl, jobThumb, messageOf } from "@/lib/api";
+import { engine } from "@/lib/engine";
+import { messageOf } from "@/lib/engine/types";
 import { bytes, clock, describeOptions } from "@/lib/format";
 import { useQueueActions } from "@/lib/queue";
 import type { Job } from "@/lib/types";
 import { Thumb } from "./thumb";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
-const PHASES = { starting: "Reading link", downloading: "Downloading", subtitles: "Getting subtitles", converting: "Converting", finishing: "Finishing" };
+const PHASES = { starting: "Reading link", loading: "Getting the converter", downloading: "Downloading", subtitles: "Getting subtitles", converting: "Converting", finishing: "Finishing" };
 
 function Status({ job }: { job: Job }) {
   if (job.status === "queued") return <>Waiting</>;
@@ -57,7 +58,7 @@ export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
 
   return (
     <li className="flex animate-enter gap-4 border-line py-4 not-first:border-t">
-      <Thumb src={job.has_thumb ? jobThumb(job.id) : null} kind={job.options.mode} className="h-12 w-[72px]" />
+      <Thumb src={job.has_thumb ? engine.jobThumb(job.id) : null} kind={job.options.mode} className="h-12 w-[72px]" />
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -68,7 +69,7 @@ export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
           <div className="-mr-2 flex shrink-0 sm:mr-0">
             {active && !sending && <button type="button" onClick={() => attempt(() => cancel(job.id))} className="icon-button" aria-label={`Cancel ${job.title}`}><X {...ICON} /></button>}
             {ready && (
-              <a href={bundle ? archiveUrl(job.id) : fileUrl(job.id, main.position)} download={bundle ? "" : main.name}
+              <a href={bundle ? engine.archiveUrl(job.id) : engine.fileUrl(job.id, main.position)} download={bundle ? "" : main.name}
                 aria-label={bundle ? `Save all ${job.files.length} files of ${job.title} as a ZIP` : `Save ${main.name}`} className="control flex items-center gap-2 px-3 text-sm">
                 <Download {...ICON} /><span className="max-sm:hidden">{bundle ? "Save all" : "Save"}</span>
               </a>
@@ -90,7 +91,7 @@ export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
           <ul className="flex flex-wrap gap-x-4 pt-1">
             {others.map((file) => (
               <li key={file.position} className="max-w-full">
-                <a href={fileUrl(job.id, file.position)} download={file.name} className="meta flex h-11 items-center sm:h-8 gap-2 rounded hover:text-ink" title={file.name}>
+                <a href={engine.fileUrl(job.id, file.position)} download={file.name} className="meta flex h-11 items-center sm:h-8 gap-2 rounded hover:text-ink" title={file.name}>
                   {file.kind === "media" ? <Download {...ICON} size={14} /> : file.kind === "thumbnail" ? <ImageIcon {...ICON} size={14} /> : <FileText {...ICON} size={14} />}
                   {file.kind === "media" ? file.name.replace(/^.* - (?=\d+\b)/, "").replace(/ \[\d+p\]/, "") : file.kind === "thumbnail" ? "Thumbnail" : file.name.split(".").slice(-2).join(".")}
                 </a>

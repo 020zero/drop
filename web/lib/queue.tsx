@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, archiveUrl, fileUrl, saveUrl } from "./api";
+import { engine } from "@/lib/engine";
+import { saveUrl } from "./save";
 import type { Health, Job, JobItem, JobOptions } from "./types";
 
 interface Queue {
@@ -88,8 +89,8 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
     for (const job of updates) {
       if (job.status === "done" && mine.current.delete(job.id) && autoSaveRef.current) {
         // Browsers block a burst of downloads, so a post with several files arrives as one ZIP.
-        if (job.files.filter((file) => file.kind === "media").length > 1) saveUrl(archiveUrl(job.id));
-        else job.files.forEach((file, i) => setTimeout(() => saveUrl(fileUrl(job.id, file.position), file.name), i * 400));
+        if (job.files.filter((file) => file.kind === "media").length > 1) saveUrl(engine.archiveUrl(job.id));
+        else job.files.forEach((file, i) => setTimeout(() => saveUrl(engine.fileUrl(job.id, file.position), file.name), i * 400));
       }
     }
     const known = new Set(latest.current.map((job) => job.id));
@@ -128,7 +129,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
       setLoaded(true);
       setOnline(true);
     };
-    const refreshHealth = () => api.health().then(setHealth, () => undefined);
+    const refreshHealth = () => engine.health().then(setHealth, () => undefined);
 
     const poll = async () => {
       clearTimeout(timer);
@@ -136,7 +137,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
       let busy = false;
       recent.current.clear();
       try {
-        const { jobs: all } = await api.jobs();
+        const { jobs: all } = await engine.jobs();
         if (stopped || streaming) return;
         replace(all);
         busy = all.some(isActive);
@@ -146,31 +147,29 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
       if (!stopped) timer = setTimeout(poll, busy || recent.current.size ? 1000 : 3000);
     };
 
-    const source = new EventSource("/api/events");
-    source.addEventListener("snapshot", (event) => {
-      streamed = streaming = true;
-      clearTimeout(timer);
-      recent.current.clear();
-      replace((JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[] }).jobs);
-      void refreshHealth();
+    const close = engine.listen({
+      snapshot: (all) => {
+        streamed = streaming = true;
+        clearTimeout(timer);
+        recent.current.clear();
+        replace(all);
+        void refreshHealth();
+      },
+      change: merge,
+      lost: () => {
+        const wasStreaming = streaming;
+        streaming = false;
+        if (wasStreaming) void poll();
+      },
     });
-    source.addEventListener("change", (event) => {
-      const change = JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[]; removed: string[] };
-      merge(change.jobs, change.removed);
-    });
-    source.onerror = () => { // EventSource reconnects by itself
-      const wasStreaming = streaming;
-      streaming = false;
-      if (wasStreaming) void poll();
-    };
     timer = setTimeout(() => {
       if (streamed) return;
-      source.close(); // held back, and it would only keep a connection busy
+      close(); // held back, and it would only keep a connection busy
       wake.current = () => void poll();
       void refreshHealth();
       void poll();
     }, 2500);
-    return () => { stopped = true; wake.current = () => undefined; clearTimeout(timer); source.close(); };
+    return () => { stopped = true; wake.current = () => undefined; clearTimeout(timer); close(); };
   }, [merge]);
 
   const actions = useMemo<Actions>(() => {
@@ -221,7 +220,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
         setDrops((n) => n + 1);
         creating.current += 1;
         try {
-          const { jobs: created } = await api.createJobs(items, options);
+          const { jobs: created } = await engine.createJobs(items, options);
           created.forEach((job) => { mine.current.add(job.id); recent.current.add(job.id); });
           const real = created.map((job, i): Job => ({ ...job, key: ids[i] }));
           setJobs((current) => [...current.filter((job) => !ids.includes(job.id)), ...real].sort((a, b) => a.created_at - b.created_at));
@@ -243,15 +242,15 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
         hidden.current.delete(id);
         setDrops((n) => n + 1);
         try {
-          await assume(id, { status: "queued", progress: null, error_message: null, finished_at: null }, api.retry);
+          await assume(id, { status: "queued", progress: null, error_message: null, finished_at: null }, engine.retry);
         } catch (error) {
           mine.current.delete(id);
           throw error;
         }
       },
-      cancel: (id) => assume(id, { status: "cancelled", progress: null }, api.cancel),
-      remove: (id) => takeAway([id], () => send(id, api.remove)),
-      clearFinished: () => takeAway(latest.current.filter((job) => !isActive(job)).map((job) => job.id), api.dismissFinished),
+      cancel: (id) => assume(id, { status: "cancelled", progress: null }, engine.cancel),
+      remove: (id) => takeAway([id], () => send(id, engine.remove)),
+      clearFinished: () => takeAway(latest.current.filter((job) => !isActive(job)).map((job) => job.id), engine.dismissFinished),
     };
   }, [merge]);
 

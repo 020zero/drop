@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { WEB } from "@/lib/hosted";
 import { useStatus } from "@/lib/queue";
 
-const LINKS = [
+const LINKS = WEB ? [
+  { href: "/", label: "Convert" },
+  { href: "/media-downloader", label: "Download links" },
+] : [
   { href: "/", label: "Download" },
   { href: "/history", label: "History" },
   { href: "/sites", label: "Sites" },
@@ -20,7 +24,7 @@ export function Wordmark() {
 }
 
 export function Nav() {
-  const path = usePathname();
+  const path = usePathname().replace(/(.)\/$/, "$1");
   const { online, active } = useStatus();
   return (
     <header className="border-b border-line">

@@ -3,7 +3,8 @@
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { JobRow } from "@/components/job-row";
-import { api, isAbort, messageOf } from "@/lib/api";
+import { server } from "@/lib/engine";
+import { isAbort, messageOf } from "@/lib/engine/types";
 import { useQueue } from "@/lib/queue";
 import type { Job } from "@/lib/types";
 
@@ -28,7 +29,7 @@ export default function History() {
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api.history(query, 0, controller.signal).then(
+      server.history(query, 0, controller.signal).then(
         (result) => { setList(current(result)); setError(null); },
         (e) => { if (!isAbort(e)) setError(messageOf(e)); },
       );
@@ -37,7 +38,7 @@ export default function History() {
   }, [query, finished, reload, current]);
 
   const kept = useCallback((e: unknown, id?: string) => { if (id) gone.current.delete(id); setError(messageOf(e)); setReload((n) => n + 1); }, []);
-  const more = () => list && api.history(query, list.jobs.length).then(current).then(
+  const more = () => list && server.history(query, list.jobs.length).then(current).then(
     (result) => setList({ total: result.total, jobs: [...list.jobs, ...result.jobs.filter((j) => !list.jobs.some((k) => k.id === j.id))] }),
     (e) => setError(messageOf(e)),
   );
@@ -45,7 +46,7 @@ export default function History() {
   const clear = () => {
     setList({ jobs: [], total: 0 });
     setConfirming(false);
-    api.clearHistory().then(() => setReload((n) => n + 1), kept);
+    server.clearHistory().then(() => setReload((n) => n + 1), kept);
   };
 
   return (

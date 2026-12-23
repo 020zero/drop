@@ -1,7 +1,7 @@
 "use client";
 
 import { CODEC_NAMES, languageName } from "@/lib/format";
-import { FORMATS, settingsFor, type Capabilities, type Choice, type Draft } from "@/lib/outputs";
+import { codecsFor, settingsFor, type Capabilities, type Choice, type Draft } from "@/lib/outputs";
 import type { Codec, Compression, Media } from "@/lib/types";
 import { Checkbox, Row, Segmented } from "./fields";
 import { Select } from "./select";
@@ -23,7 +23,8 @@ function Pixels({ label, value, onChange, placeholder }: { label: string; value:
 }
 
 /** The advanced settings for the chosen format. Which ones apply is decided in lib/outputs.ts. */
-export function OptionsSheet({ draft, caps, set, media, onSubtitlesOnly }: {
+export function OptionsSheet({ draft, caps, set, media, onSubtitlesOnly, watch }: {
+  watch: boolean;
   draft: Draft; caps: Capabilities; set: (change: Partial<Draft>) => void; media: Media | null; onSubtitlesOnly: () => void;
 }) {
   const on = settingsFor(draft, caps);
@@ -35,13 +36,14 @@ export function OptionsSheet({ draft, caps, set, media, onSubtitlesOnly }: {
   const subtitles = !on.has("subtitles") ? [] : (media?.subtitles ?? [])
     .map((s) => ({ ...s, name: languageName(s.lang, s.name) }))
     .sort((a, b) => Number(a.auto) - Number(b.auto) || isMine(b.lang) - isMine(a.lang) || a.name.localeCompare(b.name));
-  const codecs = FORMATS.video.find((f) => f.value === draft.format)?.codecs ?? [];
+  const codecs = codecsFor(draft.format, caps);
+  const play = watch || draft.trimStart || draft.trimEnd ? media?.local?.play : null;
 
   return (
     <div>
       {on.has("trim") && (
         <Row label="Trim">
-          <Trim duration={media?.duration ?? null} start={draft.trimStart} end={draft.trimEnd} precise={draft.preciseTrim} showPrecise={!audio && draft.format !== "gif"} onChange={set} />
+          <Trim duration={media?.duration ?? null} start={draft.trimStart} end={draft.trimEnd} precise={draft.preciseTrim} showPrecise={!audio && draft.format !== "gif"} onChange={set} watch={play} sound={caps.kind === "audio"} />
         </Row>
       )}
       {on.has("codec") && (

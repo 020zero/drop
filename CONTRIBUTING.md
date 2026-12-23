@@ -35,6 +35,12 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 cd web; npm run typecheck; npm run build; npm run test:e2e
 ```
 
+[The website](docs/WEBSITE.md) has tests of its own:
+
+```powershell
+cd web; npm run build:site; npm run test:site -- --project chrome
+```
+
 If `npm` is not found, use the copy that setup downloaded: `$env:Path = "$PWD\.tools\node;$env:Path"` in the project folder.
 
 The tests need no accounts and visit no real sites. They serve real media files from your own computer and check the results with FFprobe. Set `DROP_LIVE=1` to also try real links. Those tests depend on other sites, so they do not run automatically.
@@ -44,7 +50,7 @@ The tests need no accounts and visit no real sites. They serve real media files 
 - Keep one topic per pull request, and explain what changes for the person using DROP.
 - Add a test that fails without your change.
 - A control in the interface must do what it says. If a source cannot provide something, disable the control and say why.
-- Output choices live in `web/lib/outputs.ts`, and the server checks them again in `backend/app/models.py`. Change both.
+- Output choices live in `web/lib/outputs.ts`, and the server checks them again in `backend/app/models.py`. Change both. The website's version of the same rules is in `web/lib/engine/browser/plan.ts`.
 - List a site as working in `docs/PLATFORMS.md` only after you downloaded a file from it and looked at the file.
 - New dependencies need a license that is compatible with GPL-3.0, and a line in `THIRD_PARTY_NOTICES.md`.
 

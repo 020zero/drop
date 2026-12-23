@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - not released yet
+
+### Added
+
+- A website at <https://020zero.github.io/drop/> that converts, compresses and trims video, audio and images on the visitor's own device. Nothing is uploaded, and it works without internet after the first visit.
+- Links can be handed from the website to DROP on the same computer. DROP does not read them until you agree.
+
+### Changed
+
+- The interface talks to an exchangeable engine: a DROP server, the browser, or both. See [The website](docs/WEBSITE.md).
+
 ## [1.0.0] - 2026-12-23
 
 First public release.
