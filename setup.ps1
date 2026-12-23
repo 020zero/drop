@@ -13,22 +13,35 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Root  = $PSScriptRoot
 $Tools = Join-Path $Root '.tools'
+# The checksums are written down here, so a changed file is noticed even when the download site itself was changed.
 $NodeVersion = 'v24.19.0'
+$NodeHash = '57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73'
+$FfmpegVersion = '9.1'
+$FfmpegHash = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
 $Portable = Test-Path (Join-Path $Root 'runtime\python.exe')
 
 function Write-Step($Text) { Write-Host "`n  $Text" -ForegroundColor White }
 function Write-Ok($Text)   { Write-Host "    ok  $Text" -ForegroundColor Green }
 
-function Get-VerifiedZip($Url, $ExpectedHash, $Destination) {
+# Tries every address in turn, twice.
+function Get-VerifiedZip([string[]]$Urls, $ExpectedHash, $Destination) {
     $staging = Join-Path $Tools ('staging-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force $staging | Out-Null
     try {
         $zip = Join-Path $staging 'archive.zip'
-        Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing
-        $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-        if ($actual -ne $ExpectedHash) {
-            throw "Checksum mismatch for $Url. Expected $ExpectedHash, got $actual."
+        $problem = $null
+        foreach ($url in $Urls + $Urls) {
+            Write-Host "    downloading $url"
+            try {
+                Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+                $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+                $problem = if ($actual -ne $ExpectedHash) { "the file is not the expected one (checksum $actual)" }
+            } catch { $problem = $_.Exception.Message }
+            if (-not $problem) { break }
+            Write-Host "    did not work: $problem" -ForegroundColor Yellow
+            Start-Sleep -Seconds 3
         }
+        if ($problem) { throw "The download failed: $problem. Check your internet connection and start again." }
         $out = Join-Path $staging 'x'
         Expand-Archive -Path $zip -DestinationPath $out
         $inner = Get-ChildItem $out -Directory | Select-Object -First 1
@@ -70,12 +83,8 @@ if (Test-Path (Join-Path $ffmpegDir 'bin\ffprobe.exe')) {
 } elseif ((Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
     Write-Ok "using $((Get-Command ffmpeg).Source)"
 } else {
-    $url  = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-    Write-Host "    downloading $url"
-    $response = Invoke-WebRequest -Uri "$url.sha256" -UseBasicParsing
-    $text = $response.Content
-    if ($text -is [byte[]]) { $text = [Text.Encoding]::ASCII.GetString($text) }
-    Get-VerifiedZip $url ($text.Trim() -split '\s+')[0] $ffmpegDir
+    $name = "ffmpeg-$FfmpegVersion-essentials_build.zip"
+    Get-VerifiedZip @("https://github.com/GyanD/codexffmpeg/releases/download/$FfmpegVersion/$name", "https://www.gyan.dev/ffmpeg/builds/packages/$name") $FfmpegHash $ffmpegDir
     Write-Ok 'installed to .tools\ffmpeg'
 }
 
@@ -84,14 +93,7 @@ $nodeDir = Join-Path $Tools 'node'
 if (Test-Path (Join-Path $nodeDir 'node.exe')) {
     Write-Ok 'already in .tools'
 } else {
-    $name = "node-$NodeVersion-win-x64"
-    $base = "https://nodejs.org/dist/$NodeVersion"
-    Write-Host "    downloading $base/$name.zip"
-    $sums = (Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -UseBasicParsing).Content
-    if ($sums -is [byte[]]) { $sums = [Text.Encoding]::ASCII.GetString($sums) }
-    $line = $sums -split "`n" | Where-Object { $_ -match "\s$([regex]::Escape($name))\.zip\s*$" } | Select-Object -First 1
-    if (-not $line) { throw "No published checksum for $name.zip" }
-    Get-VerifiedZip "$base/$name.zip" ($line.Trim() -split '\s+')[0] $nodeDir
+    Get-VerifiedZip "https://nodejs.org/dist/$NodeVersion/node-$NodeVersion-win-x64.zip" $NodeHash $nodeDir
     Write-Ok 'installed to .tools\node'
 }
 

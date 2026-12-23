@@ -40,7 +40,7 @@ The logos of YouTube, Instagram and other services are trademarks of their owner
 
 | Program | License | How it gets to you |
 | --- | --- | --- |
-| FFmpeg, the "essentials" build by gyan.dev | GPL-3.0, because it includes x264, x265 and other GPL parts | `setup.ps1` downloads it from <https://www.gyan.dev/ffmpeg/builds/>. Its source is linked there. DROP does not redistribute it. |
+| FFmpeg, the "essentials" build by gyan.dev | GPL-3.0, because it includes x264, x265 and other GPL parts | `setup.ps1` downloads it from the maker's [GitHub releases](https://github.com/GyanD/codexffmpeg/releases) or <https://www.gyan.dev/ffmpeg/builds/>. Its source is linked there. DROP does not redistribute it. |
 | Node.js | MIT, plus the licenses of its components | `setup.ps1` downloads it from <https://nodejs.org>. |
 | cloudflared | Apache-2.0 | Only if you use the sharing scripts. Downloaded from Cloudflare's GitHub releases. |
 | Python | PSF-2.0, plus the licenses of its components | You install it. The portable version includes the official embeddable package. |

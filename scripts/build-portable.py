@@ -1,6 +1,6 @@
 """Builds dist/DROP-<version>-windows-x64.zip: python scripts/build-portable.py (after setup.ps1, on Windows).
 
-Only files named here go in. FFmpeg and Node.js are not included: setup.ps1 fetches them from their official sites
+Only files named here go in. FFmpeg and Node.js are not included: setup.ps1 fetches them from their makers
 on the first start and checks their checksums, so DROP does not redistribute them.
 """
 
@@ -31,7 +31,7 @@ IN_THE_PAGE = ["next", "react", "react-dom", "scheduler", "@swc/helpers", "lucid
                "@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono", "@fontsource-variable/space-grotesk", "tailwindcss"]
 START_HERE = f"""DROP {VERSION}
 
-Double-click start.bat. The first start downloads FFmpeg and Node.js (about 140 MB) and then opens http://localhost:8000.
+Double-click start.bat. The first start downloads FFmpeg and Node.js (about 155 MB) and then opens http://localhost:8000.
 Keep the window open while you use DROP. Press Ctrl+C in it to stop.
 
 Windows may warn about the file because it came from the internet and is not signed.

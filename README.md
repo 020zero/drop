@@ -37,7 +37,7 @@ DROP needs 64-bit Windows 10 or 11. It was tested on Windows 11.
 2. Right-click it, choose **Extract All**, and open the extracted folder.
 3. Double-click **`start.bat`**.
 
-The first start downloads FFmpeg and Node.js from their official sites and checks their checksums. Then DROP opens at <http://localhost:8000>. Keep its window open while you use it, and press Ctrl+C there to stop.
+The first start downloads FFmpeg and Node.js, about 155 MB, and checks their checksums. Then DROP opens at <http://localhost:8000>. Keep its window open while you use it, and press Ctrl+C there to stop.
 
 The files are not signed, so Windows may show a warning. Compare the ZIP's checksum with the one on the release page first:
 
@@ -143,7 +143,7 @@ Every setting is explained in [`.env.example`](.env.example). Still stuck? [Open
 - DROP listens on your own computer only. Other websites cannot send it commands.
 - Links that lead into your private network are refused, also after redirects.
 - Every download runs in its own process with limits on memory, time and size.
-- DROP collects nothing and has no telemetry. It connects to the sites you paste, and for setup to python.org's package index, npm, nodejs.org and gyan.dev.
+- DROP collects nothing and has no telemetry. It connects to the sites you paste, and for setup to GitHub or gyan.dev for FFmpeg, nodejs.org, and, when you run from source, the Python and npm package indexes.
 - Your history stays in a database in the `data` folder until you delete it. Finished files are deleted from there after 24 hours. Your browser keeps the copy you saved.
 
 These measures limit damage but are not a full sandbox. [The security design](docs/SECURITY-DESIGN.md) lists what is and is not covered. Please report vulnerabilities [privately](SECURITY.md).

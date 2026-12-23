@@ -33,5 +33,6 @@ class RateLimiter:
                 hits.popleft()
             # A batch larger than the limit is allowed when nothing else is using the window.
             if hits and len(hits) + cost > limit:
-                raise RateLimited(max(1, math.ceil(hits[0] + self._window - now)))
+                wait = math.ceil(hits[0] - now + self._window)  # in this order, so rounding cannot add a second
+                raise RateLimited(max(1, wait))
             hits.extend([now] * cost)
