@@ -1,4 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { decodes, file, pixel, played, probe, shown } from "./fixtures";
 
@@ -21,7 +23,10 @@ const save = async (page: Page) => {
   const saved = page.waitForEvent("download", { timeout: 45_000 }).catch(async () => { throw new Error(`Nothing was saved. The queue says: ${await page.locator("main li").first().innerText()}\n${said.join("\n")}`); });
   await page.locator("form button[type=submit]").click();
   const failed = page.locator("li .text-error").first();
-  const download = await Promise.race([saved, failed.waitFor({ timeout: 50_000 }).then(async () => { throw new Error(await failed.innerText()); })]);
+  // Firefox (seen in version 159, not in 157) saves pictures like WEBP and then shows the saved file in a tab. Playwright does not count that as a download.
+  const shownFile = page.context().waitForEvent("page", { timeout: 45_000 }).then(async (tab) => { await tab.waitForURL(/^file:/); const path = fileURLToPath(tab.url()); await tab.close(); return { path: async () => path, suggestedFilename: () => basename(path) }; });
+  shownFile.catch(() => undefined);
+  const download = await Promise.race([saved, ...(page.context().browser()?.browserType().name() === "firefox" ? [shownFile] : []), failed.waitFor({ timeout: 50_000 }).then(async () => { throw new Error(await failed.innerText()); })]);
   const path = await download.path();
   if (!/\.(jpg|png|webp)$/.test(download.suggestedFilename())) expect(decodes(path)).toBe("");
   return { name: download.suggestedFilename(), path };

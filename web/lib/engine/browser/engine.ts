@@ -75,8 +75,7 @@ export function browserEngine(): Engine {
         const eta = progress.phase === "converting" && progress.percent && progress.percent > 3 && spent > 2 ? (spent / progress.percent) * (100 - progress.percent) : null;
         update(entry, { progress: { ...progress, eta } });
       });
-      // Firefox shows WEBP files itself and may not save them, so they go out as plain data.
-      entry.urls = made.files.map(({ blob }) => URL.createObjectURL(blob.type === "image/webp" ? blob.slice(0, blob.size, "application/octet-stream") : blob));
+      entry.urls = made.files.map((file) => URL.createObjectURL(file.blob));
       update(entry, { status: "done", progress: null, finished_at: now(), files_available: true, warnings: made.warnings, files: made.files.map((file, position) => ({ position, name: file.name, size: file.blob.size, kind: file.kind })) });
     } catch (error) {
       if (!stopped) update(entry, { status: "failed", progress: null, finished_at: now(), error_message: error instanceof ApiError ? error.message : FAILED });
