@@ -18,6 +18,8 @@ foreach ($part in @{ Name = 'share'; Port = 8080; Options = '' }, @{ Name = 'sta
     if (Get-NetTCPConnection -LocalPort $part.Port -State Listen -ErrorAction SilentlyContinue) { continue }
     $script = Join-Path $root "$($part.Name).ps1"
     $log = Join-Path $logs "$($part.Name).log"
+    # A tunnel that was kept by offline.ps1 -KeepLink still holds the log of its first start.
+    try { [IO.File]::Open($log, 'Create', 'Write').Close() } catch [IO.IOException] { $log = Join-Path $logs "$($part.Name)-$(Get-Date -Format yyyyMMdd-HHmmss).log" }
     $command = "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File `"$script`"$($part.Options) > `"$log`" 2>&1`""
     # Windows itself starts the program, so it does not end together with whatever opened this file.
     $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command; CurrentDirectory = $root; ProcessStartupInformation = $hidden }
