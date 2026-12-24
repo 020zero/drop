@@ -122,9 +122,18 @@ test("Chrome on Android opens its newer picker, which leaves the camera alone an
   await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
   await convert(page);
   await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
-  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": [".mkv", ".flac", ".opus"], "audio/*": [], "image/*": [] } }] }));
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": expect.arrayContaining([".mkv", ".mp3", ".flac", ".opus"]), "audio/*": [], "image/*": [] } }] }));
   expect(old).toBe(0);
   await context.close();
+});
+
+test("an iPhone may choose songs", async ({ page }) => {
+  // Safari there takes audio/* for videos and greys out every song that is not named in some other way.
+  for (const path of ["", "audio-converter/", "audio-trimmer/", "internet-archive-downloader/", "wikimedia-commons-downloader/"]) {
+    await page.goto(path);
+    const offered = (await page.locator("input[type=file]").getAttribute("accept"))!.split(",");
+    for (const ending of [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"]) expect(offered, `${path} ${ending}`).toContain(ending);
+  }
 });
 
 test("a conversion can be cancelled, repeated and deleted", async ({ page }) => {

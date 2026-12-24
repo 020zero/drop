@@ -45,22 +45,49 @@ final class PhoneTests: XCTestCase {
         return web.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", name, kinds.map { NSNumber(value: $0.rawValue) })).firstMatch
     }
 
-    private func pickFile(_ file: String) {
+    private func named(_ start: String) -> [XCUIElement] {
+        let wanted = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", start, start)
+        return [safari.cells.matching(wanted).firstMatch, safari.staticTexts.matching(wanted).firstMatch]
+    }
+
+    /// Opens iOS' list of files at the place where the test's files are.
+    private func openFiles(with file: String) -> XCUIElement? {
         web.buttons["Choose files"].tap()
-        guard let menu = first([safari.buttons["Choose Files"], safari.buttons["Choose File"], safari.buttons["Browse"]], within: 10) else { shot("no-menu"); outline(safari); return XCTFail("no menu for choosing files") }
-        shot("menu")
+        guard let menu = first([safari.buttons["Choose Files"], safari.buttons["Choose File"], safari.buttons["Browse"]], within: 10) else { shot("no-menu"); outline(safari); XCTFail("no menu for choosing files"); return nil }
         menu.tap()
-        let bare = String(file.split(separator: ".").first!)
-        let wanted = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", bare, bare)
         for _ in 0..<8 {
-            if let hit = first([safari.cells.matching(wanted).firstMatch, safari.staticTexts.matching(wanted).firstMatch], within: 3) { hit.tap(); break }
+            if let hit = first(named(file), within: 3) { return hit }
             guard let next = first([safari.cells["On My iPhone"], safari.staticTexts["On My iPhone"], safari.tabBars.buttons["Browse"], safari.buttons["Browse"]], within: 2) else { continue }
             usleep(700_000) // the list may still be moving
             if next.exists && next.isHittable { next.tap() }
         }
-        guard let done = first([safari.buttons["Open"], safari.navigationBars.buttons["Open"], safari.buttons["Done"], safari.buttons["Add"]], within: 20) else { shot("no-open"); outline(safari); return XCTFail("the file cannot be opened") }
-        shot("file-picked")
-        done.tap()
+        shot("no-file"); outline(safari); XCTFail("\(file) is not in the list")
+        return nil
+    }
+
+    private func pickFile(_ file: String) {
+        openFiles(with: String(file.split(separator: ".").first!))?.tap()
+        // iOS sometimes drops the first press while it still makes its little pictures.
+        for press in 1...6 {
+            guard let done = first([safari.buttons["Open"], safari.navigationBars.buttons["Open"]], within: press == 1 ? 20 : 3) else {
+                if press == 1 { shot("no-open"); outline(safari); XCTFail("iOS does not let \(file) be chosen") } else if press > 2 { say("opened with press \(press - 1)") }
+                return
+            }
+            if press == 1 { shot("file-picked") }
+            done.tap(); sleep(2)
+        }
+        XCTFail("iOS does not open \(file)")
+    }
+
+    /// Which kinds iOS lets the reader choose. It greys out what the page did not ask for.
+    func test1Kinds() {
+        for page in ["", "audio-converter/"] {
+            open(page)
+            guard let folder = openFiles(with: "kinds") else { return }
+            folder.tap(); sleep(6); shot("kinds-\(page.isEmpty ? "start" : "audio")")
+            say("\(page) \(safari.cells.allElementsBoundByIndex.map { "\($0.label.split(separator: ",").first ?? ""):\($0.isEnabled)" })")
+            safari.terminate()
+        }
     }
 
     /// kind is "Video" or "Photo", as iOS describes what is in the library.
@@ -134,15 +161,16 @@ final class PhoneTests: XCTestCase {
 
     func test3VideoFromLibraryToMP3() {
         open(); pickFromPhotos("Video"); waitForChoices(); shot("chosen")
-        control("Audio").tap()
-        choose("Format", "MP3")
-        shot("ready")
+        control("Audio").tap(); choose("Format", "MP3"); shot("ready")
         submit.tap(); finish(within: 240)
     }
 
     func test4VideoCompressed() { open("video-compressor/"); pickFile("phone.mp4"); waitForChoices(); shot("chosen"); submit.tap(); finish(within: 300) }
 
-    func test4VideoTo360p() { open(); pickFile("phone.mp4"); waitForChoices(); choose("Quality", "360p"); submit.tap(); finish(within: 300) }
+    // DROP remembers what was chosen last, so each of these says again that it wants a video.
+    func test4VideoTo360p() { open(); pickFile("phone.mp4"); waitForChoices(); control("Video").tap(); choose("Quality", "360p"); submit.tap(); finish(within: 300) }
+
+    func test4Song() { open("audio-converter/"); pickFile("song.mp3"); waitForChoices(); shot("chosen"); choose("Format", "WAV"); submit.tap(); finish(within: 120) }
 
     func test5HeicFromLibrary() { open(); pickFromPhotos("Photo"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
 
@@ -153,7 +181,7 @@ final class PhoneTests: XCTestCase {
     func test6PhotoToWebp() { open(); pickFile("photo12.jpg"); waitForChoices(); choose("Format", "WEBP"); submit.tap(); finish(within: 120) }
 
     func test7CancelAndRetry() {
-        open(); pickFile("phone.mp4"); waitForChoices(); choose("Quality", "480p"); submit.tap()
+        open(); pickFile("phone.mp4"); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap()
         let cancel = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 10)); sleep(1); cancel.tap()
         let retry = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch
@@ -163,7 +191,7 @@ final class PhoneTests: XCTestCase {
     }
 
     func test8InTheBackground() {
-        open(); pickFile("long.mp4"); waitForChoices(); choose("Quality", "480p"); submit.tap(); sleep(4)
+        open(); pickFile("long.mp4"); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap(); sleep(4)
         say("before: \(words())")
         XCUIDevice.shared.press(.home); sleep(25); safari.activate(); sleep(1)
         say("after 25 s elsewhere: \(words())"); shot("back")

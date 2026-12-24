@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
-import { hasPicker, pickFiles } from "@/lib/pick";
+import { hasPicker, MEDIA, pickFiles } from "@/lib/pick";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
@@ -68,7 +68,7 @@ const warmUp = () => void engine.ready?.().catch(() => undefined);
 const opensOptions = (preset: Partial<Draft>) => preset.preciseTrim !== undefined || (preset.compression ?? "off") !== "off" || preset.width !== undefined;
 
 /** preset starts the form in one place, for the pages about a single task. It is never remembered. */
-export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.mkv,.flac,.opus", watch = false }: {
+export function Composer({ onQueued, preset, accept = MEDIA, watch = false }: {
   onQueued: () => void; preset?: Partial<Draft>; accept?: string; /** Show the media itself above the trim handles from the start. */ watch?: boolean;
 }) {
   const { add } = useQueueActions();

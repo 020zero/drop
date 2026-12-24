@@ -18,7 +18,12 @@ for d in "$ROOT"/*/; do
   if [ "$(plutil -extract MCMMetadataIdentifier raw "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null)" = group.com.apple.FileProvider.LocalStorage ]; then BOX=$d; fi
 done
 [ -n "$BOX" ] || { echo "no place for files on this iPhone"; ls "$ROOT"; exit 1; }
-STORE="${BOX}File Provider Storage"; mkdir -p "$STORE"; cp "$MEDIA"/* "$STORE/"; ls "$STORE"
+STORE="${BOX}File Provider Storage"; mkdir -p "$STORE/kinds"; cp "$MEDIA"/* "$STORE/"; ls "$STORE"
+# One file of every kind, to see which of them iOS lets a page have. Only the endings matter for that.
+for kind in mp3 m4a aac wav aif aiff caf flac ogg oga opus amr wma; do cp "$MEDIA/song.mp3" "$STORE/kinds/$kind.$kind"; done
+for kind in mp4 mov m4v 3gp mkv webm avi wmv flv ts; do cp "$MEDIA/iphone.mov" "$STORE/kinds/$kind.$kind"; done
+for kind in webp avif gif pdf; do cp "$MEDIA/photo12.jpg" "$STORE/kinds/$kind.$kind"; done
+touch "$OUT/begin"
 (cd "$HERE" && python3 -m http.server 8140 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! >"$OUT/server.pid")
 cd "$HERE" && xcodegen generate --quiet
 rm -rf "$OUT/run.xcresult"
@@ -40,6 +45,8 @@ except Exception as problem: print("pictures:", problem)
 P
 echo "== arrived on the iPhone"
 mkdir -p "$OUT/files"
-find "$ROOT" -path "*Downloads*" -type f -not -name ".*" -print0 | while IFS= read -r -d '' file; do ls -l "$file"; cp "$file" "$OUT/files/"; done
+DEVICE=~/Library/Developer/CoreSimulator/Devices/$UDID/data
+find "$DEVICE" -path "*Downloads*" -type f -newer "$OUT/begin" -not -name ".*" -print0 | while IFS= read -r -d '' file; do ls -l "$file"; cp "$file" "$OUT/files/"; done
+[ -n "$(ls "$OUT/files")" ] || find "$DEVICE" -type f -newer "$OUT/begin" -size +20k \( -name "*.mp3" -o -name "*.mp4" -o -name "*.jpg" -o -name "*.webp" -o -name "*.wav" -o -name "*.download" \) -not -path "*/kinds/*" | head -40
 kill "$(cat "$OUT/server.pid")" 2>/dev/null
 exit $code
