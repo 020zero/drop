@@ -131,8 +131,10 @@ webp() {
 ffmpeg() {
   get ffmpeg
   local asm=(); [ $ARCH = x86_64 ] && asm=(--x86asmexe=nasm)
+  # Its programs and libraries lie side by side on the phone and have to find each other there.
+  printf '#!/bin/sh\nexec %s "$@" -Wl,-rpath,\047$ORIGIN\047\n' "$CC" >link.sh; chmod +x link.sh
   # No network: DROP downloads by itself, so FFmpeg never has a reason to open a connection.
-  ./configure --prefix="$WORK/ffmpeg" --target-os=android --arch=$ARCH --enable-cross-compile --cc="$CC" --cxx="$CXX" --ar="$AR" --nm="$NM" --ranlib="$RANLIB" --strip="$STRIP" \
+  ./configure --prefix="$WORK/ffmpeg" --target-os=android --arch=$ARCH --enable-cross-compile --cc="$CC" --cxx="$CXX" --ld="$PWD/link.sh" --ar="$AR" --nm="$NM" --ranlib="$RANLIB" --strip="$STRIP" \
     --pkg-config="$(command -v pkg-config)" --pkg-config-flags=--static "${asm[@]}" --enable-pic --enable-shared --disable-static \
     --enable-gpl --enable-version3 --disable-doc --disable-debug --disable-ffplay --disable-network --disable-autodetect --disable-devices --enable-zlib \
     --enable-libx264 --enable-libx265 --enable-libvpx --enable-libaom --disable-decoder=libaom_av1 --enable-libdav1d --enable-libopus --enable-libmp3lame --enable-libwebp \
@@ -147,7 +149,9 @@ quickjs() {
 
 starter() {
   get python_${ABI//-/_}
-  "$CC" -O2 -fPIE -pie $PAGES -I prefix/include/python3.14 "$HERE/launcher.c" -L prefix/lib -lpython3.14 -o "$WORK/drop_python"
+  # The other three belong to modules of Python, which only find them if they are loaded already.
+  "$CC" -O2 -fPIE -pie $PAGES -Wl,-rpath,'$ORIGIN' -I prefix/include/python3.14 "$HERE/launcher.c" -L prefix/lib -lpython3.14 \
+    -Wl,--no-as-needed -lcrypto_python -lssl_python -lsqlite3_python -o "$WORK/drop_python"
 }
 
 step x264 x264

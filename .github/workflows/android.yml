@@ -113,7 +113,7 @@ jobs:
           for file in out/app/${{ matrix.abi }}/lib/*/*.so; do
             readelf -lW "$file" | awk -v f="$(basename "$file")" '/LOAD/ {if ($NF != "0x4000" && $NF != "0x10000") bad = 1} END {print (bad ? "NOT 16 KB " : "16 KB ok  ") f}'
           done
-          readelf -d out/app/${{ matrix.abi }}/lib/*/*.so | grep NEEDED | sort | uniq -c | sort -rn
+          readelf -d out/app/${{ matrix.abi }}/lib/*/*.so | grep -E "NEEDED|RUNPATH" | sort | uniq -c | sort -rn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "apk-${{ matrix.abi }}", path: "android/app/build/outputs/apk/debug/*.apk", retention-days: 14 }
 

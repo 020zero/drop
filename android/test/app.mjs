@@ -12,11 +12,32 @@ const row = (page) => page.locator("li", { has: page.getByRole("button", { name:
 const text = async (page) => (await row(page).innerText()).replace(/\s+/g, " ").slice(0, 120);
 const press = (page) => page.locator("form button[type=submit]").click();
 const downloads = () => shell("ls -1 /sdcard/Download/ 2>/dev/null").split("\n").filter(Boolean);
+const FILM_NAME = /big_buck_bunny|Starting|downloads$/;
+/** Android's list of notifications, with DROP's opened as far as it goes. */
+async function notifications() {
+  shell("cmd statusbar expand-notifications"); await wait(2000);
+  const all = nodes(), own = all.find((n) => n.app === "com.android.systemui" && FILM_NAME.test(n.text));
+  const arrow = own && all.filter((n) => /^Expand$/i.test(n.desc)).sort((a, b) => Math.abs(a.y - own.y) - Math.abs(b.y - own.y))[0];
+  if (arrow) { shell(`input tap ${arrow.x} ${arrow.y}`); await wait(1200); }
+  const now = nodes().filter((n) => n.app === "com.android.systemui"), from = now.findIndex((n) => FILM_NAME.test(n.text));
+  return from < 0 ? "" : now.slice(Math.max(0, from - 3), from + 6).map((n) => n.text || n.desc).filter(Boolean).join(" | ");
+}
 const processes = () => shell("ps -A -o PID,ARGS").split("\n").filter((line) => line.includes("libdrop_")).map((line) => line.trim().slice(0, 150));
 let page;
 
 const CASES = {
-  "a link shared while the app is closed": async () => { page = await start(share(SMALL)); await pasted(page, SMALL); await press(page); return inspect(await saved(page)); },
+  "a link shared while the app is closed": async () => {
+    page = await start(share(SMALL)); await pasted(page, SMALL); await press(page);
+    const asked = await tap(/^Allow$/, 8000); // whether DROP may show notifications, once
+    return `${inspect(await saved(page))}${asked ? ", notifications allowed" : ""}`;
+  },
+  "the Paste button": async () => {
+    await page.getByRole("textbox").fill(SMALL);
+    await page.getByRole("textbox").evaluate((field) => { field.focus(); field.select(); document.execCommand("cut"); }); // the way a reader copies something
+    await page.getByRole("button", { name: "Paste", exact: true }).click();
+    await pasted(page, SMALL);
+    return (await page.locator("form [aria-live]").innerText()).replace(/\s+/g, " ").slice(0, 80);
+  },
   "other apps get nothing": async () => {
     const port = shell("cat /proc/net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[1]?.startsWith("0100007F:") && l[3] === "0A").map((l) => parseInt(l[1].split(":")[1], 16));
     const answers = port.map((p) => `${p}: ${execFileSync("adb", ["shell", `printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | nc -w 3 127.0.0.1 ${p} | head -1`], { encoding: "utf8" }).trim()}`);
@@ -41,19 +62,18 @@ const CASES = {
     quiet(); const begin = Date.now();
     await press(page); await wait(1500);
     shell("input keyevent HOME"); await wait(1000);
-    shell("cmd statusbar expand-notifications"); await wait(2500);
-    const seen = nodes().filter((n) => n.app === "com.android.systemui").map((n) => n.text).filter(Boolean).join(" | ").slice(0, 200); shot("notification");
+    const seen = await notifications(); shot("notification");
     shell("cmd statusbar collapse");
     const file = await saved(null, 240_000); const took = seconds(begin);
-    await wait(1500); shell("cmd statusbar expand-notifications"); await wait(2000);
-    const after = words().slice(0, 200); shot("notification-done"); shell("cmd statusbar collapse");
+    await wait(1500); const after = await notifications(); shot("notification-done"); shell("cmd statusbar collapse");
+    if (!seen || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
     return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
   },
   "cancelled from the notification": async () => {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4", quality: "144p|^180p|^360p" }).catch(() => undefined);
     quiet(); const before = downloads().length;
     await press(page); await wait(2000);
-    shell("input keyevent HOME"); await wait(800); shell("cmd statusbar expand-notifications"); await wait(2000);
+    shell("input keyevent HOME"); await wait(800); await notifications(); shot("notification-cancel");
     if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel: ${words().slice(0, 200)}`);
     await wait(4000); shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1500);
     const now = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
