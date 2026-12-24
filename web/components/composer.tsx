@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, FileUp, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
@@ -80,6 +80,8 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [dragging, setDragging] = useState(false);
+  // On a phone nothing can be dropped, and the text about it would not fit into the field.
+  const mouse = useSyncExternalStore(() => () => undefined, () => matchMedia("(hover: hover)").matches, () => false);
   const [attempt, setAttempt] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -358,7 +360,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
           <textarea ref={field} rows={1} value={text} onChange={(e) => type(e.target.value)} onPaste={() => { pasted.current = true; }}
             inputMode="url" enterKeyHint="go"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); } }}
-            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
+            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB && mouse ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
             className="field-sizing-content min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
           {WEB && !text && !media && (
             <button type="button" onClick={() => { warmUp(); filePicker.current?.click(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
