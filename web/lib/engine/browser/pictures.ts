@@ -43,6 +43,7 @@ export async function openPicture(file: Blob, type: string | null): Promise<Imag
 }
 
 type Drawable = ImageBitmap | OffscreenCanvas;
+const TOO_LARGE = "This picture is too large for this browser. A smaller width under More options helps.";
 
 export function draw(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   let current: Drawable = source;
@@ -54,7 +55,13 @@ export function draw(source: Drawable, width: number, height: number, background
 function paint(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Refused("This picture is too large for this browser.");
+  if (context && width * height > 4096 * 4096) {
+    // iPhones before iOS 18 stay silent about a picture that is too large for them, and leave it empty.
+    context.fillRect(0, 0, 1, 1);
+    if (!context.getImageData(0, 0, 1, 1).data[3]) throw new Refused(TOO_LARGE);
+    context.clearRect(0, 0, 1, 1);
+  }
+  if (!context) throw new Refused(TOO_LARGE);
   if (background) { context.fillStyle = background; context.fillRect(0, 0, width, height); }
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, width, height);

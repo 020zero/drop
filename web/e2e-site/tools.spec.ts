@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { decodes, file, packets, pixel, played, probe, shown } from "./fixtures";
 
 /* Real files go through the published page with no server behind it, and what the browser saved is inspected with FFprobe. */
@@ -84,17 +84,41 @@ test("compressing makes a smaller video that still plays @every", async ({ page 
   expect(stream(path, "video")).toMatchObject({ codec_name: "h264", height: 720 });
 });
 
+/** Lets the worker find another browser than the one it runs in. */
+const pretend = (context: BrowserContext, code: string) => context.route("**/worker/worker-*.js", async (route) => { const response = await route.fetch(); await route.fulfill({ response, body: code + await response.text() }); });
 /** What many phones have: an encoder for nothing but the simplest profile of H.264. */
 const PHONE = `{ const richer = /^avc1\\.(64|4d)/i, { isConfigSupported } = VideoEncoder, { configure } = VideoEncoder.prototype;
   VideoEncoder.isConfigSupported = async (config) => (richer.test(config.codec) ? { supported: false, config } : isConfigSupported.call(VideoEncoder, config));
   VideoEncoder.prototype.configure = function (config) { if (richer.test(config.codec)) throw new DOMException("Unsupported", "NotSupportedError"); return configure.call(this, config); }; }`;
 
 test("a phone's own H.264 encoder is used, not the slow converter", async ({ page, context }) => {
-  await context.route("**/worker/worker-*.js", async (route) => { const response = await route.fetch(); await route.fulfill({ response, body: PHONE + await response.text() }); });
+  await pretend(context, PHONE);
   await context.route("**/engine/**", (route) => route.abort());
   await add(page, "video-compressor/", "noisy.mp4");
   const { path } = await save(page);
   expect(stream(path, "video")).toMatchObject({ codec_name: "h264", profile: expect.stringMatching(/Baseline/), height: 720 });
+});
+
+/** iPhones before iOS 18: a canvas of more than 16 megapixels stays empty, without a complaint. */
+const OLD_IPHONE = `{ const { getContext } = OffscreenCanvas.prototype;
+  OffscreenCanvas.prototype.getContext = function (...args) { const context = getContext.apply(this, args); if (this.width * this.height > 4096 * 4096) context.fillRect = context.drawImage = () => undefined; return context; }; }`;
+
+test("a photo of 24 megapixels keeps its size", async ({ page }) => {
+  await add(page, "image-converter/", "photo24.jpg");
+  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 5712, height: 4284 });
+});
+
+test("an old iPhone says that a photo is too large, and makes it smaller", async ({ page, context }) => {
+  await pretend(context, OLD_IPHONE);
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.locator("form button[type=submit]").click();
+  await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByLabel("Width in pixels").fill("4000");
+  const { path } = await save(page);
+  expect(stream(path, "video")).toMatchObject({ width: 4000, height: 3000 });
+  expect(pixel(path, 3900, 2900).some((part) => part > 0)).toBe(true);
 });
 
 test("compressing to a size stays under it", async ({ page }) => {
