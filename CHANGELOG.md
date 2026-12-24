@@ -12,10 +12,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Website: the copy for use without internet is a third smaller and is stored after the page is ready. With a data saver on, it is only stored once you use DROP.
 - Website: lines no longer move when the fonts arrive.
+- Website: on phones the screen stays on while files are converted, and small links are easier to touch.
+- Website: Chrome on Android opens its newer file picker. It does not ask for the camera first, and files keep their names.
 
 ### Fixed
 
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
+- Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
+- Website: the text in the field fits on narrow phones.
+- Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
 - Website: the finished size is now checked for old formats such as AVI and WMV too. If it came out above the target, DROP tries again with less data.
 
 ## [1.1.0] - 2026-12-24

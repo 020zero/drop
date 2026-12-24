@@ -79,7 +79,7 @@ async function pick(file) {
   let searched = false;
   for (let step = 0; step < 9; step++) {
     const seen = nodes().filter((n) => n.width > 0 && n.kind !== "android.webkit.WebView");
-    const hit = seen.find((n) => (n.text === file || n.text === name || (n.desc.includes(file) && !n.desc.startsWith("Preview")) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
+    const hit = seen.find((n) => (n.text === file || (!searched && n.text === name) || (n.desc.includes(file) && !n.desc.startsWith("Preview")) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
     if (hit) {
       shell(`input tap ${hit.x} ${hit.y}`);
       await wait(900);

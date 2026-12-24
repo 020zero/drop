@@ -15,6 +15,7 @@ echo "$ANDROID_HOME/platform-tools" >>"$GITHUB_PATH"
 export PATH=$ANDROID_HOME/platform-tools:$PATH
 timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+adb shell settings put global hide_error_dialogs 1 # "isn't responding" about the home screen, on a slow machine
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82
 adb shell getprop ro.build.version.release; adb shell getprop ro.product.cpu.abilist; adb shell dumpsys package com.google.android.webview | grep versionName | head -1; adb shell dumpsys package com.android.chrome | grep versionName | head -1
