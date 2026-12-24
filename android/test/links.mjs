@@ -23,8 +23,12 @@ adb("logcat", "-c");
 adb("shell", "am", "force-stop", APP);
 const begin = Date.now();
 adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`);
+const ready = () => adb("logcat", "-d", "-s", "drop:I").split("\n").find((l) => l.includes("engine ready"));
+while (!ready()) { if (Date.now() - begin > 120_000) throw new Error(`the engine did not start:\n${adb("logcat", "-d", "-s", "drop:V", "AndroidRuntime:E")}`); await wait(200); }
+console.log(`first start until the engine answers: ${Date.now() - begin} ms`);
+await wait(1500);
 const view = await device.webView({ pkg: APP }, { timeout: 120_000 });
-let page = await view.page();
+const page = await view.page();
 await page.getByRole("textbox").waitFor({ timeout: 90_000 });
 console.log(`first start until the field can be used: ${Date.now() - begin} ms`);
 console.log(adb("logcat", "-d", "-s", "drop:I").split("\n").filter((l) => l.includes("engine ready")).join("\n"));

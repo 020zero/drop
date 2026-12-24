@@ -139,6 +139,9 @@ jobs:
         run: |
           adb install apk/*.apk
           node android/test/links.mjs results
+      - name: YouTube's script
+        if: always()
+        run: bash android/test/scripts.sh
       - name: Logs
         if: always()
         run: adb logcat -d -s drop:V AndroidRuntime:E chromium:W | tail -150

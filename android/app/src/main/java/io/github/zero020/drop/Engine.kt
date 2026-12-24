@@ -55,12 +55,13 @@ object Engine {
         val home = unpack(app)
         val unpacked = SystemClock.elapsedRealtime()
         val programs = app.applicationInfo.nativeLibraryDir
+        Scripts.serve(app)
         val built = ProcessBuilder("$programs/libdrop_python.so", "-I", "-X", "utf8", "$home/drop/backend/run.py").directory(app.filesDir).redirectErrorStream(true)
         built.environment().putAll(mapOf(
             "DROP_PYTHON_HOME" to home.path, "LD_LIBRARY_PATH" to programs, "HOME" to app.filesDir.path, "TMPDIR" to app.cacheDir.path,
             "DROP_BIND" to "127.0.0.1", "DROP_PORT" to "$port", "DROP_ACCESS_KEY" to key,
             "DROP_DATA_DIR" to File(app.noBackupFilesDir, "data").path, "DROP_WEB_DIR" to "$home/drop/web",
-            "DROP_FFMPEG" to "$programs/libdrop_ffmpeg.so", "DROP_FFPROBE" to "$programs/libdrop_ffprobe.so", "DROP_QUICKJS" to "$programs/libdrop_qjs.so",
+            "DROP_FFMPEG" to "$programs/libdrop_ffmpeg.so", "DROP_FFPROBE" to "$programs/libdrop_ffprobe.so", "DROP_QUICKJS" to "$programs/libdrop_qjs.so", "DROP_SCRIPTS" to Scripts.address,
         ))
         val started = built.start()
         process = started

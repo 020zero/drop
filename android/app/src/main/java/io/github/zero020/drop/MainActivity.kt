@@ -13,6 +13,7 @@ import android.util.Log
 import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -106,6 +107,13 @@ class MainActivity : Activity() {
     }
 
     private inner class Pages : WebViewClient() {
+        /** Android may end the web engine to get memory back. Downloads go on without it; the window opens anew. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.w("drop", "the web engine ended")
+            recreate()
+            return true
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (request.url.toString().startsWith(Engine.address + "/")) return false
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }

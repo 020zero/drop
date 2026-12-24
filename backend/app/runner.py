@@ -144,7 +144,7 @@ def run_worker(settings: Settings, spec: dict[str, Any], on_event: Callable[[dic
         raise DropError("setup", "FFmpeg was not found. Run setup.ps1, then restart DROP.", 503)
     work = Path(spec["work_dir"])
     spec = {
-        **spec, "ffmpeg": settings.ffmpeg, "ffprobe": settings.ffprobe, "node": settings.node, "quickjs": settings.quickjs,
+        **spec, "ffmpeg": settings.ffmpeg, "ffprobe": settings.ffprobe, "node": settings.node, "quickjs": settings.quickjs, "scripts": settings.scripts,
         "cache_dir": str(settings.cache_dir), "max_file_bytes": settings.max_file_bytes,
         "max_duration": settings.max_duration, "max_playlist": settings.max_playlist, "contact": settings.contact,
     }

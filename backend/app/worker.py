@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 if __package__ in (None, ""):  # started as a script with python -I
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import formats, media, picture_tags, posts  # noqa: E402
+from app import formats, media, picture_tags, posts, scripts  # noqa: E402
 from app.errors import DropError, explain  # noqa: E402
 from app.names import safe_name  # noqa: E402
 from app.platforms import site_name  # noqa: E402
@@ -142,6 +142,7 @@ class Worker:
                 params["js_runtimes"] = {"node": {"path": self.spec["node"]}}
             elif self.spec.get("quickjs"):
                 params["js_runtimes"] = {"quickjs": {"path": self.spec["quickjs"]}}
+                scripts.use(self.spec.get("scripts"), Path(self.spec["cache_dir"]))
             self._ydl = YoutubeDL(params, auto_init=True)
         return self._ydl
 

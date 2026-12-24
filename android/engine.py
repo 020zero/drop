@@ -38,6 +38,30 @@ def compiled(folder: Path) -> None:
         shutil.rmtree(cache)
 
 
+def bundled(standard: Path, packages: Path) -> None:
+    """Moves everything that Python can read out of a ZIP into one, in the place where Python looks for it by itself.
+
+    A phone needs many seconds to unpack thousands of small files. The ZIP is not compressed, because Python can only
+    read the first modules that way, and the one around it is.
+    """
+    kept = []
+    with zipfile.ZipFile(standard.parent / f"python{SHORT.replace('.', '')}.zip", "w") as bundle:
+        for top in sorted([*standard.iterdir(), *packages.iterdir()]):
+            if top == packages or top.name == "lib-dynload":
+                continue
+            files = [top] if top.is_file() else sorted(f for f in top.rglob("*") if f.is_file())
+            if top.suffix != ".dist-info" and any(f.suffix not in (".pyc", ".pyi", ".typed", ".md", ".rst", ".txt") for f in files):
+                kept.append(top.name)  # with programs or data that are opened as files
+                continue
+            for file in files:
+                if file.suffix != ".pyi":
+                    bundle.write(file, file.relative_to(packages if packages in file.parents else standard))
+                file.unlink()
+            if top.is_dir():
+                shutil.rmtree(top)
+        print(f"{len(bundle.namelist())} files in one, kept as files: {', '.join(kept)}")
+
+
 def main() -> None:
     abi, native, wheels, python, page, out = sys.argv[1], *map(Path, sys.argv[2:7])
     assert sys.version.startswith(SHORT + "."), f"needs Python {SHORT}"
@@ -70,6 +94,7 @@ def main() -> None:
                         "-r", str(ROOT / "backend" / "requirements.txt")], check=True)
         shutil.rmtree(packages / "bin", ignore_errors=True)
         compiled(standard)
+        bundled(standard, packages)
 
         drop = stage / "drop"
         shutil.copytree(ROOT / "backend" / "app", drop / "backend" / "app", ignore=shutil.ignore_patterns("__pycache__"))

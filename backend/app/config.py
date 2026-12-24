@@ -120,6 +120,8 @@ class Settings:
     # yt-dlp needs one of these for YouTube. The Android app comes with QuickJS, because it is small.
     node: str | None = field(default_factory=lambda: _tool("node", "node/node.exe"))
     quickjs: str | None = field(default_factory=lambda: os.environ.get("DROP_QUICKJS") or None)
+    # Also the Android app: where its web engine takes scripts. See scripts.py.
+    scripts: str | None = field(default_factory=lambda: os.environ.get("DROP_SCRIPTS") or None)
 
     @property
     def tmp_dir(self) -> Path:
