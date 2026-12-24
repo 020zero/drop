@@ -5,7 +5,7 @@
   { "name": "Instagram photo", "link": "https://www.instagram.com/p/Dg-5U5olx-D" },
   { "name": "Facebook reel MP4", "link": "https://www.facebook.com/reel/1195289147628387", "mode": "Video", "format": "MP4" },
   { "name": "Facebook video MP3", "link": "https://www.facebook.com/cnn/videos/10155529876156509", "mode": "Audio", "format": "MP3" },
-  { "name": "Facebook short link", "link": "https://fb.watch/9WktuN9j-z", "mode": "Video", "format": "MP4", "quality": "720p" },
+  { "name": "Facebook short link", "link": "https://www.facebook.com/share/v/1JSoQAX5hD", "mode": "Video", "format": "MP4" },
   { "name": "Pinterest video", "link": "https://www.pinterest.com/pin/664281013778109217", "mode": "Video", "format": "MP4" },
   { "name": "Pinterest photo", "link": "https://www.pinterest.com/pin/142567144442228366" },
   { "name": "Pinterest short link", "link": "https://pin.it/46G08kVO5", "mode": "Video", "format": "MP4" },
