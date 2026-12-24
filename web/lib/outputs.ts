@@ -1,5 +1,6 @@
+import { APP } from "./app";
 import { bytes, CODEC_NAMES, parseTime } from "./format";
-import type { Codec, Compression, ItemKind, JobOptions, Media, Mode } from "./types";
+import type { Codec, Compression, ItemKind, JobOptions, Media, Mode, Quality } from "./types";
 
 /*
  * Everything DROP can produce, in one place. The buttons, menus, advanced settings and the request sent to
@@ -114,7 +115,7 @@ export interface Capabilities {
   blocked: Record<Mode, string | null>;
   /** "unread" is a link nobody has looked at yet, "many" is several links or a playlist. */
   kind: ItemKind | "mixed" | "many" | "unread";
-  heights: { height: number; fps: number | null; size: number | null }[];
+  heights: Quality[];
   imported: boolean;
   /** A video or recording can give its thumbnail, one of its frames, or both. */
   thumbnail: boolean;
@@ -171,15 +172,29 @@ export const codecsFor = (format: string, caps: Capabilities): Codec[] =>
 
 const formatOf = (draft: Draft): Format => (draft.format === "gif" ? GIF : FORMATS[draft.mode].find((f) => f.value === draft.format)) ?? FORMATS[draft.mode][0];
 
+/**
+ * Sites offer more than 1080p only as AV1 or VP9. Android's own decoders for these end well below 4K, so many phones could not play
+ * such a file at all. The app starts with the largest size that is there as H.264, and the larger ones stay in the list.
+ */
+function forPhones(caps: Capabilities): number | null {
+  if (!APP) return null;
+  if (!caps.heights.length) return caps.kind === "many" || caps.kind === "unread" ? 1080 : null;
+  const plays = caps.heights[0].height > 1080 ? caps.heights.find((q) => q.codecs.includes("h264")) : undefined;
+  return plays && plays !== caps.heights[0] ? plays.height : null;
+}
+
 export function qualitiesFor(mode: Mode, format: string, caps: Capabilities): Choice<number | null>[] {
   const found = [GIF, ...FORMATS[mode]].find((f) => f.value === format)!;
   switch (found.quality) {
-    case "video":
+    case "video": {
+      const phone = forPhones(caps);
+      const label = phone ? "Best for phones" : "Best available";
       if (caps.heights.length) return [
-        { value: null, label: "Best available", detail: `${caps.heights[0].height}p` },
+        { value: null, label, detail: `${phone ?? caps.heights[0].height}p` },
         ...caps.heights.map((q) => ({ value: q.height, label: `${q.height}p${q.fps && q.fps > 30 ? ` ${q.fps} fps` : ""}`, detail: q.size ? `about ${bytes(q.size)}` : undefined })),
       ];
-      return [{ value: null, label: "Best available" }, ...HEIGHTS.map((h) => ({ value: h, label: `Up to ${h}p`, detail: h === 2160 ? "4K" : undefined }))];
+      return [{ value: null, label, detail: phone ? `up to ${phone}p` : undefined }, ...HEIGHTS.map((h) => ({ value: h, label: `Up to ${h}p`, detail: h === 2160 ? "4K" : undefined }))];
+    }
     case "bitrate":
       return [
         { value: null, label: "Best available", detail: caps.sourceBitrate ? `${caps.sourceBitrate} kbps source` : undefined },
@@ -327,7 +342,7 @@ export function toOptions(draft: Draft, caps: Capabilities): JobOptions {
     if (on.has("channels")) options.channels = draft.channels;
     return options;
   }
-  options.height = draft.quality;
+  options.height = draft.quality ?? forPhones(caps);
   if (on.has("codec")) options.video_codec = draft.codec;
   if (on.has("audioBitrate")) options.audio_bitrate = draft.audioBitrate;
   if (on.has("compression")) Object.assign(options, { compression: draft.compression, target_mb: draft.compression === "target" ? Number(draft.targetMb) : null });
