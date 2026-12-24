@@ -292,6 +292,8 @@ class Worker:
                     print(f"page not readable: {other}", file=sys.stderr)
             if broken and code == "unsupported":
                 raise broken from exc
+            if code == "unsupported" and posts.is_short(url):  # not even where it leads is told to visitors
+                raise posts.LOGIN from exc
             raise
 
     @staticmethod
@@ -341,16 +343,22 @@ class Worker:
     def measure(self, info: dict) -> None:
         """Read size, length and sound from the start of a file when the site does not state them."""
         options = [f for f in info.get("formats") or [] if (f.get("protocol") or "https") in ("http", "https")]
-        if self.spec["task"] != "probe" or not options:
-            return
-        if len(options) != 1:
-            # Facebook among others does not say whether a clip has sound. Audio must not be offered for a silent one.
+        probing = self.spec["task"] == "probe"
+        if len(options) > 1:
+            # Facebook among others does not say what its plain files hold.
             unsure = [f for f in options if f.get("acodec") is None]
-            if unsure and not any((f.get("acodec") or "none") != "none" for f in options):
-                sample = dict(unsure[0])
-                if src := self.sample(sample)[1]:
+            plain = [f for f in unsure if not f.get("vcodec") and not formats.quality(f)]
+            codecs = {formats.codec_family(f.get("vcodec")) for f in options} - {None}
+            if plain and codecs and "h264" not in codecs:  # they are H.264, which plays in more places than AV1 and VP9
+                if (src := self.sample(plain[-1], 1)[1]) and src.vcodec:
+                    plain[-1].update(width=src.width, height=src.height, fps=src.fps, vcodec=src.vcodec)
                     for f in unsure:
                         f["acodec"] = src.acodec or "none"
+            elif probing and unsure and not any((f.get("acodec") or "none") != "none" for f in options):
+                if src := self.sample(unsure[0])[1]:  # audio must not be offered for a silent clip
+                    for f in unsure:
+                        f["acodec"] = src.acodec or "none"
+        if not probing or len(options) != 1:
             return
         chosen = options[0]
         if formats.quality(chosen) and info.get("duration"):
@@ -364,16 +372,18 @@ class Worker:
         if src.vcodec:
             info["_still"] = self.make_thumb(head, name=f"still{next(self._numbers)}.jpg")
 
-    def sample(self, chosen: dict) -> tuple[Path, media.Source | None]:
-        """The first part of a file, and what is in it."""
+    def sample(self, chosen: dict, most: int = 3) -> tuple[Path, media.Source | None]:
+        """The first megabytes of a file, and what is in it."""
         from yt_dlp.networking import Request
 
         head, deadline = self.work / f"head{next(self._numbers)}", time.monotonic() + 8
         try:
             response = self.ydl.urlopen(Request(chosen["url"], headers={**(chosen.get("http_headers") or {}), "User-Agent": AGENT}))
             try:
+                if not chosen.get("filesize") and (length := response.headers.get("Content-Length") or "").isdigit():
+                    chosen["filesize"] = int(length)
                 with head.open("wb") as handle:
-                    while handle.tell() < 3 * media_mb and time.monotonic() < deadline and (chunk := response.read(64 * 1024)):
+                    while handle.tell() < most * media_mb and time.monotonic() < deadline and (chunk := response.read(64 * 1024)):
                         handle.write(chunk)
             finally:
                 response.close()

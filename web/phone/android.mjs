@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const { _android: android } = createRequire(import.meta.url)("@playwright/test");
 const [, , media = "media", out = "results", only = ""] = process.argv;
-const SITE = process.env.SITE ?? "https://020zero.github.io/drop/";
+const SITE = (process.env.SITE ?? "https://020zero.github.io/drop/").replace(/\/*$/, "/");
 mkdirSync(out, { recursive: true });
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 const shell = (command) => adb("shell", command);
@@ -103,9 +103,8 @@ function inspect(name) {
   const file = join(out, name.replace(/[\\/:*?"<>|]/g, "_"));
   adb("pull", `/sdcard/Download/${name}`, file);
   const about = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-of", "json", "-show_streams", "-show_format", file]));
-  let plays = "plays to the end";
-  try { execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-f", "null", "-"], { stdio: "pipe" }); } catch (error) { plays = `DAMAGED ${String(error.stderr).slice(0, 160)}`; }
-  return `${name}: ${about.streams.map((s) => s.codec_name + (s.width ? ` ${s.width}x${s.height}${s.side_data_list?.some((d) => d.rotation) ? " turned" : ""}` : s.sample_rate ? ` ${s.sample_rate} Hz` : "")).join(" + ")}, ${Number(about.format.duration ?? 0).toFixed(1)} s, ${(about.format.size / 1e6).toFixed(2)} MB, ${plays}`;
+  try { execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-f", "null", "-"], { stdio: "pipe" }); } catch (error) { throw new Error(`${name} is damaged: ${String(error.stderr).slice(0, 160)}`); }
+  return `${name}: ${about.streams.map((s) => s.codec_name + (s.width ? ` ${s.width}x${s.height}${s.side_data_list?.some((d) => d.rotation) ? " turned" : ""}` : s.sample_rate ? ` ${s.sample_rate} Hz` : "")).join(" + ")}, ${Number(about.format.duration ?? 0).toFixed(1)} s, ${(about.format.size / 1e6).toFixed(2)} MB, plays to the end`;
 }
 
 async function choose({ mode, format, quality }) {
@@ -213,9 +212,17 @@ const CASES = {
     try {
       await open(); await pick("long.mp4"); await page.getByRole("button", { name: "Video", exact: true }).waitFor(); await choose({ mode: "Video", format: "MP4", quality: "480p" });
       const before = saved();
-      await submit(); await wait(32_000);
-      const awake = /mWakefulness=(\w+)/.exec(shell("dumpsys power | grep mWakefulness="))?.[1];
-      console.log(`   after 32 s without a touch the phone is ${awake}; ${await rowText()}`);
+      await submit();
+      let awake = "Awake", seconds = 0;
+      for (; awake === "Awake" && seconds < 32; seconds += 2) {
+        await wait(2000);
+        const now = /mWakefulness=(\w+)/.exec(shell("dumpsys power | grep mWakefulness="))?.[1];
+        if (now !== "Awake") await wait(3000);
+        if (saved().length > before.length) break; // with the work done, the screen may go off
+        awake = now;
+      }
+      console.log(`   after ${seconds} s without a touch the phone is ${awake}; ${await rowText()}`);
+      if (awake === "Awake" && seconds < 20) throw new Error("the conversion was over before the screen could go off, so it takes a longer video to see this");
       shell("input keyevent WAKEUP"); shell("wm dismiss-keyguard"); await wait(1500);
       const done = await finish(before, 400_000);
       if (awake !== "Awake") throw new Error(`the screen went off during the conversion, which then took ${done.seconds.toFixed(0)} s more`);

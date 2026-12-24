@@ -181,6 +181,20 @@ def test_titles_and_login_pages():
     assert platforms.site_name("TwitterBroadcast", "x.com") == "X"
 
 
+def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch):
+    from test_outputs import make_worker
+
+    worker, link = make_worker(tmp_path), "https://www.facebook.com/share/r/15JaCNTNva/"
+    def nothing(url): raise ValueError(f"Unsupported URL: {url}")
+    monkeypatch.setattr(worker, "expand", lambda url: url)
+    monkeypatch.setattr(worker, "extract", nothing)
+    monkeypatch.setattr(posts, "read", lambda web, url: None)
+    monkeypatch.setattr(posts, "declared", lambda web, url: None)
+    with pytest.raises(DropError) as refused:
+        worker.read(link)
+    assert refused.value.code == "login_required"
+
+
 # -- through the whole application ---------------------------------------------------------
 
 def test_a_page_with_several_files(drop, site):

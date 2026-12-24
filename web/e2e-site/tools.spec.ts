@@ -86,6 +86,8 @@ test("compressing makes a smaller video that still plays @every", async ({ page 
 
 /** Lets the worker find another browser than the one it runs in. */
 const pretend = (context: BrowserContext, code: string) => context.route("**/worker/worker-*.js", async (route) => { const response = await route.fetch(); await route.fulfill({ response, body: code + await response.text() }); });
+// DROP gets the next worker ready in advance, and a test can be over before that one is there.
+test.afterEach(({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 /** What many phones have: an encoder for nothing but the simplest profile of H.264. */
 const PHONE = `{ const richer = /^avc1\\.(64|4d)/i, { isConfigSupported } = VideoEncoder, { configure } = VideoEncoder.prototype;
   VideoEncoder.isConfigSupported = async (config) => (richer.test(config.codec) ? { supported: false, config } : isConfigSupported.call(VideoEncoder, config));
@@ -126,12 +128,14 @@ test("an old iPhone says that a photo is too large, and makes it smaller", async
 const LITTLE_MEMORY = `{ const open = createImageBitmap;
   self.createImageBitmap = async (source, ...rest) => { const full = await open(source, ...rest); return source instanceof Blob && full.width > 4000 ? open(full, { resizeWidth: Math.round(full.width * 7 / 8), resizeHeight: Math.round(full.height * 7 / 8) }) : full; }; }`;
 
-test("DROP says when the browser opened a photo smaller", async ({ page, context }) => {
-  await pretend(context, LITTLE_MEMORY);
-  await add(page, "image-converter/", "photo24.jpg");
-  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 4998, height: 3749 });
-  await expect(page.getByText("To save memory, this browser opened the photo smaller: 4998 × 3749 instead of 5712 × 4284.")).toBeVisible();
-});
+for (const name of ["photo24.jpg", "photo24-filled.jpg"]) {
+  test(`DROP says when the browser opened a photo smaller: ${name}`, async ({ page, context }) => {
+    await pretend(context, LITTLE_MEMORY);
+    await add(page, "image-converter/", name);
+    expect(stream((await save(page)).path, "video")).toMatchObject({ width: 4998, height: 3749 });
+    await expect(page.getByText("To save memory, this browser opened the photo smaller: 4998 × 3749 instead of 5712 × 4284.")).toBeVisible();
+  });
+}
 
 test("compressing to a size stays under it", async ({ page }) => {
   await add(page, "video-compressor/", "noisy.mp4");

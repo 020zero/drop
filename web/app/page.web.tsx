@@ -23,7 +23,7 @@ export default function Home() {
       <Notes title="About DROP" notes={[
         { question: "Where do my files go?", answer: "Nowhere. Your browser does the work, so there is no server that could see or keep them." },
         { question: "Which links work?", answer: <>Public posts and files from Bluesky, Mastodon, PeerTube, the Internet Archive and Wikimedia Commons, and direct links to media. <Link className="py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent" href="/media-downloader">More about links</Link></> },
-        { question: "Does it work offline?", answer: "Your own files, yes, once the page has loaded in full. A few old formats need an extra converter that has to be loaded once while you are online." },
+        { question: "Does it work offline?", answer: "Your own files, yes, once the page has been open for a few moments. A few old formats need an extra converter that has to be loaded once while you are online." },
         { question: "What does it cost?", answer: "Nothing. There are no ads, accounts, watermarks or paid versions, and anyone can read the source code." },
       ]} />
       <AppData name="DROP" description={DESCRIPTION} />

@@ -191,12 +191,29 @@ def test_localhost_answers_on_both_addresses():
         listener.close()
 
 
-@pytest.mark.parametrize("name,sound", [("clip.mp4", "aac"), ("short.mp4", "none")])
-def test_sound_is_checked_when_a_site_does_not_say(site, site_dir, tmp_path, monkeypatch, name, sound):
+def make_worker(folder, task="probe"):
     from app.worker import Worker
 
-    worker = Worker({"task": "probe", "work_dir": str(tmp_path), "max_file_bytes": 10**8, "ffprobe": SETTINGS.ffprobe, "ffmpeg": SETTINGS.ffmpeg,
-                     "proxy": "", "cache_dir": str(tmp_path), "max_playlist": 5})
+    return Worker({"task": task, "work_dir": str(folder), "max_file_bytes": 10**8, "ffprobe": SETTINGS.ffprobe, "ffmpeg": SETTINGS.ffmpeg,
+                   "proxy": "", "cache_dir": str(folder), "max_playlist": 5})
+
+
+@pytest.mark.parametrize("task", ["probe", "download"])
+def test_a_file_that_plays_everywhere_is_found_when_a_site_does_not_describe_it(site, tmp_path, task):
+    from app.formats import select
+
+    small, plain = ({"url": f"{site}/{name}", "vcodec": None, "acodec": None, "protocol": "http", "ext": "mp4"} for name in ("short.mp4", "clip.mp4"))
+    newer = [{"url": "x", "vcodec": "av01.0.04M.08", "acodec": "none", "width": height * 16 // 9, "height": height, "protocol": "https"} for height in (720, 1080)]
+    info = {"duration": 8, "formats": [small, plain, *newer]}
+    make_worker(tmp_path, task).measure(info)
+    assert (plain["vcodec"], plain["height"], plain["acodec"]) == ("h264", 720, "aac") and plain["filesize"] > 1000
+    assert select(info["formats"], "video", "mp4", 720, None) == [plain]
+    assert select(info["formats"], "video", "mp4", None, None)[0] is newer[1]
+
+
+@pytest.mark.parametrize("name,sound", [("clip.mp4", "aac"), ("short.mp4", "none")])
+def test_sound_is_checked_when_a_site_does_not_say(site, tmp_path, name, sound):
+    worker = make_worker(tmp_path)
     unsure = [{"url": f"{site}/{name}", "vcodec": None, "acodec": None, "protocol": "http"} for _ in range(2)]
     info = {"duration": 8, "formats": [*unsure, {"url": "x", "vcodec": "h264", "acodec": "none", "height": 480, "protocol": "https"}]}
     worker.measure(info)

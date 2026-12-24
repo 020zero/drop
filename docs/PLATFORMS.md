@@ -16,6 +16,7 @@ A file was downloaded from each of these and inspected, on the date above unless
 | X | Photo, GIF, a post with a photo and a video, a post with several videos | Photos arrive in their original size. |
 | Facebook | Photo page, single photo posts, a post with three photos, reel, audio from a video | Many posts need an account. |
 | Pinterest | Photo, GIF, video | |
+| TikTok | Video | 24 December 2026, from another network, because the usual one blocks it. Photo posts are not supported. |
 | Tumblr | A post with 11 GIFs, video | Photos were previewed only. |
 | Bluesky | Four photos, video | |
 | Mastodon | Two photos, video | Tried on two servers. |
@@ -33,7 +34,9 @@ A file was downloaded from each of these and inspected, on the date above unless
 | BBC News, Steam | Pages with several videos | |
 | Direct links | Video, audio, images, GIF, HLS, DASH | Covered by the automated tests. |
 
-Not checked with a real post: a carousel that mixes photos and videos on Instagram, Threads or Pinterest, and shortened links such as `pin.it`, `fb.watch` and `facebook.com/share`. DROP has code for both.
+Links as phone apps share them were checked on 24 December 2026. `youtu.be`, `pin.it`, `fb.watch` and most `facebook.com/share` links worked. For two of those, Facebook asked for an account.
+
+Not checked with a real post: a carousel that mixes photos and videos on Instagram, Threads or Pinterest.
 
 DROP also accepts any page that declares itself to be a single photo through oEmbed or Open Graph. It never saves the lead picture of an article.
 
@@ -41,7 +44,7 @@ DROP also accepts any page that declares itself to be a single photo through oEm
 
 | Site | Status |
 | --- | --- |
-| TikTok, Streamable, Rutube, Weibo | Not tested, because the test network blocks them. TikTok photo posts are not supported. |
+| Streamable, Rutube, Weibo | Not tested, because the test network blocks them. |
 | Snapchat Spotlight | The one link tried had no media any more. |
 | VK, OK.ru, Niconico, Mixcloud, CNN | Links were read correctly, but no file was downloaded. |
 | Other sites | yt-dlp recognises well over a thousand. Paste a link to find out. |
