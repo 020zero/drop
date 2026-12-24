@@ -54,10 +54,13 @@ final class PhoneTests: XCTestCase {
         let wanted = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", bare, bare)
         for _ in 0..<8 {
             if let hit = first([safari.cells.matching(wanted).firstMatch, safari.staticTexts.matching(wanted).firstMatch], within: 3) { hit.tap(); break }
-            if let next = first([safari.cells["On My iPhone"], safari.staticTexts["On My iPhone"], safari.tabBars.buttons["Browse"], safari.buttons["Browse"]], within: 2) { next.tap() }
+            guard let next = first([safari.cells["On My iPhone"], safari.staticTexts["On My iPhone"], safari.tabBars.buttons["Browse"], safari.buttons["Browse"]], within: 2) else { continue }
+            usleep(700_000) // the list may still be moving
+            if next.exists && next.isHittable { next.tap() }
         }
+        guard let done = first([safari.buttons["Open"], safari.navigationBars.buttons["Open"], safari.buttons["Done"], safari.buttons["Add"]], within: 20) else { shot("no-open"); outline(safari); return XCTFail("the file cannot be opened") }
         shot("file-picked")
-        if let done = first([safari.buttons["Open"], safari.buttons["Done"], safari.buttons["Add"]], within: 3) { done.tap() }
+        done.tap()
     }
 
     /// kind is "Video" or "Photo", as iOS describes what is in the library.
@@ -74,7 +77,8 @@ final class PhoneTests: XCTestCase {
         if let done = first([safari.buttons["Add"], safari.buttons["Done"], safari.navigationBars.buttons["Add"]], within: 4) { done.tap() }
     }
 
-    private func waitForChoices(_ seconds: TimeInterval = 45) {
+    /// iOS converts a video from the library before it hands it over. A simulator needs the better part of a minute for that.
+    private func waitForChoices(_ seconds: TimeInterval = 150) {
         let start = Date()
         if !control("Video").waitForExistence(timeout: seconds) { shot("not-read"); say("page: \(words())"); outline(web); XCTFail("the file was not read") }
         say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
