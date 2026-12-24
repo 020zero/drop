@@ -1,0 +1,75 @@
+name: DROP server on an iPhone
+
+# Throwaway: Safari on an iPhone uses a DROP that runs on a computer of its own, here the Mac beside it.
+on: { push: { branches: [iphone-server-2] } }
+permissions: { contents: read }
+concurrency: { group: "iphone-server-2", cancel-in-progress: true }
+
+jobs:
+  files:
+    name: Interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: |
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
+          bash web/phone/media.sh media; rm media/huge.mp4 media/photo48.jpg
+          cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund && npm run build | tail -3 && ls out | head
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: server-media, path: media, retention-days: 1, compression-level: 0 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: server-web, path: web/out, retention-days: 1, include-hidden-files: true }
+
+  iphone:
+    name: Safari on iPhone with a DROP server (${{ matrix.part.name }})
+    needs: files
+    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: 1, tests: "testCInstagramMP4 testCInstagramMP3 testCInstagramPhotos testCYouTube" }
+          - { name: 2, tests: "testCFacebookMP4 testCFacebookMP3 testCPinterest testCTikTok" }
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: server-media, path: media }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: server-web, path: web/out }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: FFmpeg
+        timeout-minutes: 12
+        run: |
+          curl -fsSL -o micromamba https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  micromamba" | shasum -a 256 -c
+          chmod +x micromamba && ./micromamba create -y -q -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/ffmpeg" -c conda-forge ffmpeg
+          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"; export PATH="$RUNNER_TEMP/ffmpeg/bin:$PATH"
+          ffmpeg -version | head -1; ffprobe -version | head -1
+      - name: DROP server
+        run: |
+          pip install -q -r backend/requirements.txt
+          (cd backend && DROP_DATA_DIR="$PWD/../drop-data" DROP_WEB_DIR="$PWD/../web/out" nohup python run.py >../server.log 2>&1 &)
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:8000/api/health | cut -c1-400
+      - name: Project tool
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); echo "$xcode"; echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip && echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Use DROP
+        env: { TEST_RUNNER_SITE: "http://localhost:8000/" }
+        run: bash web/phone/iphone/run.sh media results "${{ matrix.part.tests }}"
+      - if: always()
+        run: |
+          tail -40 server.log | cut -c1-300
+          for f in results/files/*; do echo "$(basename "$f"): $(ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,size -of csv=p=0 "$f" | tr '\n' ' ') $(ffmpeg -v error -xerror -i "$f" -f null - 2>/dev/null && echo plays to the end || echo DAMAGED)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "iphone-server-${{ matrix.part.name }}", path: "results/shots/*.png\nresults/xcodebuild.log\nresults/files/*\nserver.log", retention-days: 14 }

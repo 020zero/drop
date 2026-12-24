@@ -2,7 +2,6 @@ name: Website on iPhone
 
 # The website in Safari on an iPhone simulator: this branch, or an address. Reads only, publishes nothing.
 on:
-  push: { branches: [iphone-last] }
   workflow_dispatch:
     inputs:
       site: { description: "Address to test instead of this branch" }

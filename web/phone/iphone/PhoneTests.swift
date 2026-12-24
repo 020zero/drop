@@ -248,6 +248,34 @@ final class PhoneTests: XCTestCase {
         waitForChoices(); shot("read"); begin(); finish(within: 120)
     }
 
+    // -- a DROP that runs on a computer of one's own
+
+    private func handOver(_ link: String) {
+        var plain = CharacterSet.alphanumerics; plain.insert(charactersIn: "-_.~")
+        open("#link=" + link.addingPercentEncoding(withAllowedCharacters: plain)!)
+        guard let read = first([web.buttons["Read this link"]], within: 40) else { shot("no-hand-over"); outline(web); return XCTFail("the link did not arrive") }
+        read.tap()
+    }
+
+    private func save(_ link: String, as mode: String, _ format: String?) {
+        handOver(link)
+        let start = Date()
+        if first([control(mode)], within: 150) == nil { shot("not-read"); say("page: \(words())"); return XCTFail("the link was not read") }
+        say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
+        control(mode).tap()
+        if let format { choose("Format", format) }
+        shot("read"); begin(); finish(within: 420)
+    }
+    func testCInstagramMP4() { save("https://www.instagram.com/reel/CDUMkliABpa/", as: "Video", "MP4") }
+    func testCInstagramMP3() { save("https://www.instagram.com/reel/CDUMkliABpa/", as: "Audio", "MP3") }
+    func testCInstagramPhotos() { save("https://www.instagram.com/p/Dg-5U5olx-D/", as: "Image", nil) }
+    func testCFacebookMP4() { save("https://www.facebook.com/reel/1195289147628387", as: "Video", "MP4") }
+    func testCFacebookMP3() { save("https://www.facebook.com/cnn/videos/10155529876156509/", as: "Audio", "MP3") }
+    func testCPinterest() { save("https://www.pinterest.com/pin/664281013778109217/", as: "Video", "MP4") }
+    func testCTikTok() { save("https://www.tiktok.com/@scout2015/video/6718335390845095173", as: "Video", "MP4") }
+    /// YouTube turns away data centres, so here only the answer can be seen.
+    func testCYouTube() { handOver("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); sleep(40); shot("youtube"); say("page: \(words())") }
+
     func testBYouTube() {
         open()
         let field = web.textViews.firstMatch
