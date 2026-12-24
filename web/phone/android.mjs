@@ -57,7 +57,7 @@ async function touch(locator) {
   await locator.scrollIntoViewIfNeeded();
   const box = await locator.boundingBox();
   const scale = await page.evaluate(() => devicePixelRatio);
-  const view = nodes().filter((n) => n.kind === "android.webkit.WebView").sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const view = nodes().filter((n) => n.kind === "android.webkit.WebView" || n.desc === "Web View").sort((a, b) => b.width * b.height - a.width * a.height)[0];
   if (!view) throw new Error(`the page is not on screen: ${words().join(" | ").slice(0, 200)}`);
   shell(`input tap ${Math.round(view.left + (box.x + box.width / 2) * scale)} ${Math.round(view.top + (box.y + box.height / 2) * scale)}`);
 }
@@ -70,22 +70,30 @@ async function open(path = "") {
   if (later) { shell(`input tap ${later.x} ${later.y}`); await wait(700); }
 }
 
+/** Android's own picker shows pictures and videos without their names. */
+const LOOKS = { "phone.mp4": /^Video .* 00:12$/, "iphone.mov": /^Video .* 00:08$/, "long.mp4": /^Video .* 01:00$/, "huge.mp4": /^Video .* 09:00$/, "photo12.jpg": /^Photo .* Jan 12, /, "photo48.jpg": /^Photo .* Apr 8, / };
+
 /** Through whatever Android offers for choosing a file. */
 async function pick(file) {
   await touch(page.getByRole("button", { name: "Choose files" }));
-  await wait(1500);
-  shot(`picker-${file}`);
+  await wait(1200);
   const name = file.replace(/\.\w+$/, "");
-  for (let step = 0; step < 6; step++) {
-    const seen = nodes();
-    const hit = seen.find((n) => n.width > 0 && (n.text === file || n.text === name || n.desc.includes(file)) && n.app !== "com.android.chrome");
-    if (hit) { shell(`input tap ${hit.x} ${hit.y}`); await wait(800); break; }
-    const next = seen.find(named(/^(Files|Browse|Media picker|Documents)$/i)) ?? seen.find(named(/^(Allow|While using the app|Only this time)$/i));
-    console.log("   on screen:", [...new Set(seen.map((n) => n.text || n.desc).filter(Boolean))].join(" | ").slice(0, 260));
-    if (next) shell(`input tap ${next.x} ${next.y}`); else if (step > 2) shell("input swipe 540 1700 540 700 300");
-    await wait(1500);
+  const looks = LOOKS[file] ?? /^$/;
+  for (let step = 0; step < 9; step++) {
+    const seen = nodes().filter((n) => n.width > 0 && n.kind !== "android.webkit.WebView");
+    const hit = seen.find((n) => (n.text === file || n.text === name || n.desc.includes(file) || looks.test(n.desc)) && n.app !== "com.android.chrome");
+    if (hit) {
+      shell(`input tap ${hit.x} ${hit.y}`);
+      await wait(900);
+      await tapOn((n) => /^(Open|Select|Done|OK|Add( \(\d+\))?)$/i.test(n.text) && n.app !== "com.android.chrome", 1500);
+      return;
+    }
+    const next = seen.find(named(/^(While using the app|Allow)$/i)) ?? (LOOKS[file] ? seen.find(named(/^(Photos & videos|Media picker)$/i)) : null) ?? seen.find(named(/^(Files|My Files|Browse.*|Documents|Show roots|Audio|Music)$/i));
+    if (step > 1 || !LOOKS[file]) { console.log("   on screen:", [...new Set(seen.map((n) => n.text || n.desc).filter(Boolean))].join(" | ").slice(0, 300)); shot(`picker-${file}-${step}`); }
+    if (next) shell(`input tap ${next.x} ${next.y}`); else if (step > 3) shell("input swipe 540 1700 540 900 300");
+    await wait(1200);
   }
-  await tapOn(named(/^(Open|Select|Done|Add.*|OK)$/), 1500);
+  throw new Error(`${file} could not be chosen: ${words().join(" | ").slice(0, 200)}`);
 }
 
 const saved = () => shell("ls -1 /sdcard/Download 2>/dev/null").split("\n").map((l) => l.trim()).filter((l) => l && !/\.crdownload$|^\.pending/.test(l));
@@ -142,6 +150,31 @@ const CASES = {
     console.log("   this Chrome's own codecs:", JSON.stringify(codecs));
     if (facts.over > 0) throw new Error(`the page is ${facts.over} px too wide`);
   },
+  "what this phone can write": async () => {
+    await open();
+    for (const line of await page.evaluate(async () => {
+      const out = [];
+      for (const [name, codec] of [["High", "avc1.640028"], ["Main", "avc1.4d0028"], ["Baseline", "avc1.42e028"]]) for (const [width, height] of [[1920, 1080], [1080, 1920], [1920, 1088], [1280, 720], [854, 480], [480, 854], [640, 360], [606, 1080]]) {
+        const config = { codec, width, height, bitrate: 4e6, framerate: 30 };
+        if (!(await VideoEncoder.isConfigSupported(config).catch(() => ({}))).supported) { out.push(`${name} ${width}x${height}: not offered`); continue; }
+        let frames = 0, wrong = "", known = "";
+        const encoder = new VideoEncoder({ output: (_, about) => { frames += 1; known ||= about?.decoderConfig?.codec ?? ""; }, error: (e) => { wrong = e.message; } });
+        encoder.configure(config);
+        const canvas = new OffscreenCanvas(width, height), draw = canvas.getContext("2d"), start = performance.now();
+        for (let i = 0; i < 30 && !wrong; i++) {
+          draw.fillStyle = `hsl(${i * 12} 80% 50%)`; draw.fillRect(0, 0, width, height);
+          const frame = new VideoFrame(canvas, { timestamp: i * 33333 }); encoder.encode(frame, { keyFrame: !i }); frame.close();
+          while (encoder.encodeQueueSize > 5 && !wrong) await new Promise((done) => setTimeout(done, 5));
+        }
+        const late = await Promise.race([encoder.flush().then(() => "", (e) => { wrong ||= e.message; return ""; }), new Promise((done) => setTimeout(() => done("never finished"), 8000))]);
+        out.push(`${name} ${width}x${height}: ${wrong || late || `${frames} of 30 pictures, ${Math.round(30000 / (performance.now() - start))} a second, ${known}`}`);
+        if (encoder.state !== "closed") encoder.close();
+      }
+      return out;
+    })) console.log("  ", line);
+  },
+  "a song to WAV": async () => { await open("audio-converter/"); await pick("song.mp3"); await page.locator("form button[type=submit]").waitFor(); await choose({ format: "WAV" }); return go(); },
+  "a song on the first page": async () => { await open(); await pick("song.mp3"); await page.locator("form button[type=submit]").waitFor(); return go(); },
   "phone video to MP3": async () => { await open(); await pick("phone.mp4"); await page.getByRole("button", { name: "Audio", exact: true }).waitFor(); await wait(400); shot("chosen"); await choose({ mode: "Audio", format: "MP3" }); shot("mp3-ready"); return go(); },
   "phone video compressed": async () => { await open("video-compressor/"); await pick("phone.mp4"); await page.locator("form button[type=submit]").waitFor(); await wait(400); shot("compress-ready"); return go(); },
   "phone video to 360p": async () => { await open(); await pick("phone.mp4"); await page.getByRole("button", { name: "Video", exact: true }).waitFor(); await choose({ mode: "Video", format: "MP4", quality: "360p" }); return go(); },
@@ -205,6 +238,7 @@ async function go(within) {
   return { seconds: done.seconds + at, files: done.files, checked: done.files.map(inspect) };
 }
 
+console.log("offers files:", [...shell("cmd package query-activities --brief -a android.intent.action.GET_CONTENT -c android.intent.category.OPENABLE -t 'audio/*'").matchAll(/^\s+(\S+\/\S+)$/gm)].map((m) => m[1]).join(", "));
 console.log(readdirSync(media).join(", "), "|", shell("getprop ro.build.version.release").trim(), "|", shell("dumpsys package com.android.chrome | grep versionName | head -1").trim());
 let bad = 0;
 const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);

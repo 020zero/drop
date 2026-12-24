@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3] }
+      matrix: { part: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -37,7 +37,7 @@ jobs:
       - name: Start an Android phone
         run: bash web/phone/emulator.sh 36 google_apis
       - name: Use the website
-        env: { SITE: "${{ inputs.site || 'https://020zero.github.io/drop/' }}", PART: "${{ matrix.part }}/3" }
+        env: { SITE: "${{ inputs.site || 'https://020zero.github.io/drop/' }}", PART: "${{ matrix.part }}/4" }
         run: |
           bash web/phone/files.sh media
           adb shell settings put system screen_off_timeout 1800000

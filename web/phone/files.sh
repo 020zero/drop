@@ -5,7 +5,7 @@ adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || t
 # The storage is only there some time after the phone has started.
 timeout 120 bash -c 'until adb shell "echo x > /sdcard/Movies/test.txt && rm /sdcard/Movies/test.txt" 2>/dev/null; do sleep 2; done'
 for file in "$1"/*; do
-  case $file in *.jpg) to=/sdcard/Pictures ;; *) to=/sdcard/Movies ;; esac
+  case $file in *.jpg) to=/sdcard/Pictures ;; *.mp3) to=/sdcard/Music ;; *) to=/sdcard/Movies ;; esac
   for try in 1 2 3; do adb push "$file" "$to/" >/dev/null && break; sleep 3; done
 done
 adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null

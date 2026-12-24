@@ -11,5 +11,8 @@ ffmpeg $q -stream_loop 4 -i flat.mp4 -c copy long.mp4
 ffmpeg $q -stream_loop 44 -i flat.mp4 -c copy huge.mp4
 ffmpeg $q -f lavfi -i testsrc2=size=4032x3024 -frames:v 1 -q:v 3 photo12.jpg
 ffmpeg $q -f lavfi -i testsrc2=size=8064x6048 -frames:v 1 -q:v 3 photo48.jpg
+ffmpeg $q -f lavfi -i "sine=frequency=330:sample_rate=44100" -t 20 -c:a libmp3lame -b:a 192k -metadata title="Test song" song.mp3
 rm flat.mp4
+# Android's picker shows only dates, which it takes from the files.
+touch -d "2026-01-12 12:00" photo12.jpg; touch -d "2026-04-08 12:00" photo48.jpg
 ls -l
