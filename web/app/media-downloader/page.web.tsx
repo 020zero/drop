@@ -31,7 +31,7 @@ export default function Downloader() {
         <a href={RELEASE} className="control inline-flex h-12! items-center gap-2 px-5 text-[15px]!">Get DROP for Windows<ArrowRight size={16} strokeWidth={2} aria-hidden /></a>
       </div>
       <ToolLinks />
-      <AppData name="DROP media downloader" description={DESCRIPTION} slug="media-downloader" />
+      <AppData name="DROP media downloader" description={DESCRIPTION} slug="media-downloader" windows />
     </div>
   );
 }

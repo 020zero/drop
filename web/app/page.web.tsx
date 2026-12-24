@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Converter, Notes, ToolLinks } from "@/components/tool";
-import { AppData, pageMetadata } from "@/lib/seo";
+import { AppData, pageMetadata, VERIFICATION } from "@/lib/seo";
 
 const DESCRIPTION = "Convert, compress and trim video, audio and images on your own device. Works offline, with no upload, no ads and no account. Free and open source.";
-export const metadata: Metadata = pageMetadata("DROP: Free Offline Media Converter, Open Source", DESCRIPTION);
+export const metadata: Metadata = { ...pageMetadata("DROP: Free Offline Media Converter, Open Source", DESCRIPTION), verification: VERIFICATION };
 
 export default function Home() {
   return (

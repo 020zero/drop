@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { WEB } from "@/lib/hosted";
+
+export const metadata: Metadata = { title: { absolute: WEB ? "Nothing here | DROP" : "Nothing here · drop." } };
 
 export default function NotFound() {
   return (
