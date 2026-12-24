@@ -42,9 +42,12 @@ Sites change every few weeks, and only a newer yt-dlp can read them then. The ap
 - Android 10 or newer, with an up-to-date Android System WebView or Chrome (version 111 or newer).
 - Only 64-bit phones (`arm64-v8a`), which is nearly every phone sold with Android 10 or newer.
 - Android allows this kind of background work for six hours a day.
+- Instagram and Facebook show some posts only to people who are signed in, and at times turn away every visitor without an account. DROP has no accounts and says so in both cases.
 
 ## Building
 
 The workflow `.github/workflows/android.yml` builds the app and tests it. It needs nothing but GitHub's free machines. The package for phones is the artifact `apk-arm64-v8a`.
 
-It runs on Android 10, 14 and 16 in the emulator, and on Android 14 and 15 on a real ARM processor, the kind that phones have. YouTube turns away machines in data centres, and DROP does not get around that. So YouTube can only be tested over a normal connection.
+It runs on Android 10, 14 and 16 in the emulator, and on Android 14 and 15 on a real ARM processor, the kind that phones have. GitHub's are new and fast, so `test/processor.sh` also runs every program as if the phone had a Cortex-A53 from 2012, which cheap phones used for years. YouTube turns away machines in data centres, and DROP does not get around that. So YouTube can only be tested over a normal connection.
+
+The case "the screen is off and the phone sleeps" puts the phone into its deepest sleep, where Android takes the network and the processor away from nearly every app. `LONG=best` makes that a conversion of several minutes.

@@ -182,7 +182,7 @@ jobs:
       - name: Tools
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"
-          sudo timeout 240 apt-get update -qq && sudo timeout 240 apt-get install -y --no-install-recommends ffmpeg adb >/dev/null
+          sudo timeout 240 apt-get update -qq && sudo timeout 240 apt-get install -y --no-install-recommends ffmpeg adb qemu-user-static >/dev/null
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start Android
         run: bash android/test/container.sh ${{ matrix.android }}
@@ -190,6 +190,9 @@ jobs:
         run: |
           adb install -r apk/*.apk
           node android/test/${{ matrix.test }}.mjs results
+      - name: The same programs on an old processor
+        if: always() && matrix.test == 'app'
+        run: bash android/test/processor.sh cortex-a53
       - name: YouTube's script
         if: always() && matrix.test == 'links'
         run: bash android/test/scripts.sh

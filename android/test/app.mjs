@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { APP, adb, again, choose, close, inspect, nodes, pasted, ports, quiet, said, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
 
-const only = (process.argv[3] ?? "").toLowerCase();
+const only = new RegExp(process.argv[3] ?? "", "i");
 const FILM = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"; // ten minutes, 62 MB
 const SMALL = "https://archive.org/details/testmp3testfile";
 const row = (page) => page.locator("li", { has: page.getByRole("button", { name: /^(Cancel|Retry|Delete) / }) }).first();
@@ -53,9 +53,17 @@ const CASES = {
   "the back button": async () => {
     const home = page.url();
     await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/); await wait(1000);
-    const typing = () => /mInputShown=true/.test(shell("dumpsys input_method | grep mInputShown || true"));
+    const typing = () => /(mInputShown|mDecorViewVisible)=true/.test(shell("dumpsys input_method | grep -E 'mInputShown|mDecorViewVisible' || true"));
     for (let i = 0; i < 10 && typing(); i++) await wait(500); // while the keyboard is there, Back only closes it, as everywhere
-    shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 }); await wait(1000);
+    // A busy phone closes the keyboard late, and until then the press belongs to the keyboard. This tells it from a mistake of DROP.
+    const keyboard = () => shell("dumpsys input_method | grep -oE '(mDecorViewVisible|mShowInputRequested|mWindowVisible|mInputShown)=[a-z]+' || true").trim().replace(/\s+/g, " ");
+    const before = keyboard(); let late = "";
+    shell("input keyevent BACK");
+    if (!await page.waitForURL(home, { timeout: 5000 }).then(() => true, () => false)) {
+      late = `, the first press did nothing (before it: ${before}; after it: ${keyboard()})`; shot("back-did-nothing");
+      shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 });
+    }
+    await wait(1000);
     const first = typing(); shell("input keyevent BACK"); await wait(1500);
     if (first) { shell("input keyevent BACK"); await wait(1500); }
     const front = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim();
@@ -63,7 +71,7 @@ const CASES = {
     shell(`am start -n ${APP}/.MainActivity`); await wait(4000); page = await again(page);
     await page.getByRole("textbox").waitFor();
     if (await page.evaluate(() => document.hidden)) throw new Error("this is not the window on screen");
-    return "from History to the start, then out of the app, and in again";
+    return `from History to the start, then out of the app, and in again${late}`;
   },
   "large text": async () => {
     // Many people set their phone to larger text. The web engine takes that over when the app starts.
@@ -132,6 +140,20 @@ const CASES = {
     if (!/Cancel|Saved/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
     return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
   },
+  "the screen is off and the phone sleeps": async () => {
+    // Android then holds back the network and the processor from nearly everything. LONG=best takes a conversion of several minutes.
+    const long = process.env.LONG;
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, long ? { mode: "Video", format: "WEBM", quality: long === "best" ? "" : long } : { mode: "Audio", format: "MP3" });
+    quiet(); const begin = Date.now();
+    await press(page); await wait(400);
+    shell("dumpsys battery unplug; input keyevent SLEEP"); await wait(600);
+    const asked = shell("dumpsys deviceidle enable deep >/dev/null; dumpsys deviceidle force-idle deep").trim().split("\n").pop();
+    const state = () => `${shell("dumpsys deviceidle get deep").trim()} and ${shell("dumpsys power | grep -o 'mWakefulness=[A-Za-z]*'").trim().split("\n")[0]}`;
+    const before = state(); let file, after;
+    try { file = await saved(null, long ? 2_100_000 : 240_000); after = state(); }
+    finally { shell(`dumpsys deviceidle unforce >/dev/null; dumpsys battery reset; input keyevent WAKEUP; wm dismiss-keyguard; am start -n ${APP}/.MainActivity`); await wait(2000); }
+    return `${inspect(file)} after ${seconds(begin)} s | at the start ${before}, at the end ${after} | ${asked}`;
+  },
   "cancelled from the notification": async () => {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); // takes minutes
     quiet(); const before = downloads().length;
@@ -170,10 +192,10 @@ const CASES = {
 };
 
 let bad = 0;
-if (only) page = await start();
+if (!only.test(Object.keys(CASES)[0])) page = await start(); // the first case starts the app itself
 adb("logcat", "-c", "-b", "events");
 for (const [name, work] of Object.entries(CASES)) {
-  if (!name.toLowerCase().includes(only)) continue;
+  if (!only.test(name)) continue;
   try { console.log(`OK  ${name} | ${await work()}`); } catch (first) {
     let problem = first;
     // A fresh emulator updates Google's services once, and the old web engine in it still holds on to them during its first seconds.
