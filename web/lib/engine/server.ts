@@ -78,6 +78,7 @@ export function serverEngine(base = ""): ServerEngine {
 
     fileUrl: (jobId, position) => `${base}/api/jobs/${jobId}/files/${position}`,
     archiveUrl: (jobId) => `${base}/api/jobs/${jobId}/archive`,
+    archiveName: () => "",
     jobThumb: (jobId) => `${base}/api/jobs/${jobId}/thumbnail`,
     probeThumb: (probeId, item) => `${base}/api/probes/${probeId}/thumbnail${item ? `?item=${item}` : ""}`,
   };

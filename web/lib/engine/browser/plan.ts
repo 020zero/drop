@@ -1,5 +1,6 @@
 import { parseTime } from "../../format";
 import type { Codec, Compression, JobOptions, Media } from "../../types";
+import type { Found, Item } from "./links";
 
 /* Decisions about a conversion, without doing any of it. The rules follow backend/app/media.py, so both engines treat a file alike. */
 
@@ -24,17 +25,28 @@ export interface Facts {
 }
 
 export interface Read { media: Media; facts: Facts; thumb: Blob | null }
+/** What a site says about its media, for files that do not carry it themselves. */
+export interface About { title: string | null; artist: string | null; cover: Blob | null }
+export interface Got { file: Blob; /** Its finished name when it is saved exactly as it came. */ name: string | null; ext: string; cover: Blob | null }
 export interface Made { files: { name: string; blob: Blob; kind: "media" | "thumbnail" }[]; warnings: string[] }
-export interface Progress { phase: "loading" | "converting" | "finishing"; percent: number | null; received?: number; total?: number }
+export interface Progress { phase: "loading" | "downloading" | "converting" | "finishing"; percent: number | null; received?: number; total?: number; speed?: number | null; eta?: number | null }
 
 export type Ask =
   | { type: "read"; file: File; codecs: Codec[] | null }
-  | { type: "make"; file: File; facts: Facts; options: JobOptions; name: string; scratch: string };
+  | { type: "make"; file: File; /** null when nobody has read it yet. */ facts: Facts | null; options: JobOptions; name: string; scratch: string; about?: About }
+  | { type: "find"; link: string; preview: boolean; codecs: Codec[] | null }
+  | { type: "get"; item: Item; options: JobOptions; name: string; scratch: string }
+  | { type: "zip"; files: { name: string; blob: Blob }[] }
+  | { type: "codecs" };
 export type Answer =
   | { type: "read"; read: Read; codecs: Codec[] }
   | { type: "made"; made: Made }
   | { type: "progress"; progress: Progress }
-  | { type: "error"; message: string };
+  | { type: "found"; found: Found; media: Media; thumbs: (Blob | null)[]; codecs: Codec[] }
+  | { type: "got"; got: Got }
+  | { type: "zipped"; blob: Blob }
+  | { type: "codecs"; codecs: Codec[] }
+  | { type: "error"; message: string; code?: string | null };
 
 export class Refused extends Error {}
 

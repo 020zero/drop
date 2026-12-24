@@ -1,10 +1,11 @@
 import {
   AdtsOutputFormat, ALL_FORMATS, BlobSource, BufferTarget, canEncodeAudio, canEncodeVideo, CanvasSink, Conversion, FlacOutputFormat, Input, MkvOutputFormat, MovOutputFormat, Mp3OutputFormat,
-  Mp4OutputFormat, OggOutputFormat, Output, Quality, StreamTarget, WavOutputFormat, WebMOutputFormat,
+  Mp4OutputFormat, OggOutputFormat, Output, Quality, StreamTarget, UrlSource, WavOutputFormat, WebMOutputFormat,
   type AudioCodec, type ConversionAudioOptions, type ConversionVideoOptions, type MetadataTags, type OutputFormat, type StreamTargetChunk, type VideoCodec,
 } from "mediabunny";
 import type { Codec, JobOptions } from "../../types";
-import { ORIGINAL_AUDIO, planAudio, planVideo, windowOf, type Facts } from "./plan";
+import { get, scratchHandle } from "./net";
+import { ORIGINAL_AUDIO, planAudio, planVideo, windowOf, type About, type Facts } from "./plan";
 
 /*
  * Conversion with the browser's own encoders (WebCodecs), which often run on the graphics chip. Mediabunny reads and
@@ -26,65 +27,62 @@ export async function videoCodecs(): Promise<Codec[]> {
   return ["h264", ...others.filter((_, i) => native[i])];
 }
 
-export async function readMedia(file: File): Promise<{ facts: Facts; tags: MetadataTags; frame: OffscreenCanvas | null } | null> {
-  const input = open(file);
-  try {
-    if (!(await input.canRead())) return null;
-    const video = await input.getPrimaryVideoTrack();
-    const audio = await input.getPrimaryAudioTrack();
-    if (!video && !audio) return null;
-    const vcodec = video && nameOf(await video.getCodec());
-    const acodec = audio && nameOf(await audio.getCodec());
-    const tracks = [video, audio].filter((track) => track !== null);
-    const duration = (await input.getDurationFromMetadata(tracks)) ?? (await input.computeDuration(tracks));
-    const pictures = video && (await video.computePacketStats(120));
-    const sound = audio && (await audio.computePacketStats(120));
-    const tags = await input.getMetadataTags().catch((): MetadataTags => ({}));
-    const facts: Facts = {
-      reader: "codecs", vcodec, acodec, width: video ? await video.getDisplayWidth() : 0, height: video ? await video.getDisplayHeight() : 0,
-      fps: pictures ? Math.round(pictures.averagePacketRate * 100) / 100 : null, duration: duration || null, size: file.size,
-      videoRate: pictures ? ((await video.getAverageBitrate()) ?? pictures.averageBitrate) : null, audioRate: sound ? ((await audio!.getAverageBitrate()) ?? sound.averageBitrate) : null,
-      sampleRate: audio?.sampleRate ?? null, channels: audio?.numberOfChannels ?? null, bits: null, cover: Boolean(tags.images?.length),
-    };
-    // Tracks of an unknown kind are left to FFmpeg, which knows many more.
-    if ((video && !vcodec) || (audio && !acodec)) return null;
-    let frame: OffscreenCanvas | null = null;
-    if (video && (await video.canDecode().catch(() => false))) frame = await frameAt(file, Math.min(1, (duration || 0) / 10), 640).catch(() => null);
-    return { facts, tags, frame };
-  } finally {
-    input.dispose();
-  }
+/** Reads only the parts of a file on the web that describe it. Fails where a server cannot send parts. */
+const openUrl = (url: string) => new Input({ formats: ALL_FORMATS, source: new UrlSource(url, { getRetryDelay: () => null, parallelism: 1, maxCacheSize: 16 * 1024 * 1024, fetchFn: ((link, init) => get(String(link), init?.signal ?? undefined, { headers: init?.headers })) as typeof fetch }) });
+
+export async function peek(url: string, within: number): ReturnType<typeof readMedia> {
+  const input = openUrl(url);
+  const late = new Promise<null>((resolve) => { setTimeout(() => resolve(null), within); });
+  return Promise.race([describe(input, 0).catch(() => null), late]).finally(() => input.dispose());
+}
+
+export const readMedia = (file: Blob) => { const input = open(file); return describe(input, file.size).finally(() => input.dispose()); };
+
+async function describe(input: Input, size: number): Promise<{ facts: Facts; tags: MetadataTags; frame: OffscreenCanvas | null } | null> {
+  if (!(await input.canRead())) return null;
+  const video = await input.getPrimaryVideoTrack();
+  const audio = await input.getPrimaryAudioTrack();
+  if (!video && !audio) return null;
+  const vcodec = video && nameOf(await video.getCodec());
+  const acodec = audio && nameOf(await audio.getCodec());
+  const tracks = [video, audio].filter((track) => track !== null);
+  const duration = (await input.getDurationFromMetadata(tracks)) ?? (await input.computeDuration(tracks));
+  const pictures = video && (await video.computePacketStats(120));
+  const sound = audio && (await audio.computePacketStats(120));
+  const tags = await input.getMetadataTags().catch((): MetadataTags => ({}));
+  const facts: Facts = {
+    reader: "codecs", vcodec, acodec, width: video ? await video.getDisplayWidth() : 0, height: video ? await video.getDisplayHeight() : 0,
+    fps: pictures ? Math.round(pictures.averagePacketRate * 100) / 100 : null, duration: duration || null, size,
+    videoRate: pictures ? ((await video.getAverageBitrate()) ?? pictures.averageBitrate) : null, audioRate: sound ? ((await audio!.getAverageBitrate()) ?? sound.averageBitrate) : null,
+    sampleRate: audio?.sampleRate ?? null, channels: audio?.numberOfChannels ?? null, bits: null, cover: Boolean(tags.images?.length),
+  };
+  // Tracks of an unknown kind are left to FFmpeg, which knows many more.
+  if ((video && !vcodec) || (audio && !acodec)) return null;
+  let frame: OffscreenCanvas | null = null;
+  if (video && (await video.canDecode().catch(() => false))) frame = await frameOf(input, Math.min(1, (duration || 0) / 10), 640).catch(() => null);
+  return { facts, tags, frame };
 }
 
 /** The picture shown at this moment. short limits its shorter side. */
-export async function frameAt(file: Blob, at: number, short?: number | null): Promise<OffscreenCanvas> {
-  const input = open(file);
-  try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track || !(await track.canDecode())) throw new Unable("frame");
-    const [width, height] = [await track.getDisplayWidth(), await track.getDisplayHeight()];
-    const size = short && short < Math.min(width, height) ? (width < height ? { width: short } : { height: short }) : {};
-    const found = await new CanvasSink(track, size).getCanvas(Math.max(at, await track.getFirstTimestamp()));
-    if (!found) throw new Unable("frame");
-    return found.canvas as OffscreenCanvas;
-  } finally {
-    input.dispose();
-  }
+export const frameAt = (file: Blob, at: number, short?: number | null) => { const input = open(file); return frameOf(input, at, short).finally(() => input.dispose()); };
+
+async function frameOf(input: Input, at: number, short?: number | null): Promise<OffscreenCanvas> {
+  const track = await input.getPrimaryVideoTrack();
+  if (!track || !(await track.canDecode())) throw new Unable("frame");
+  const [width, height] = [await track.getDisplayWidth(), await track.getDisplayHeight()];
+  const size = short && short < Math.min(width, height) ? (width < height ? { width: short } : { height: short }) : {};
+  const found = await new CanvasSink(track, size).getCanvas(Math.max(at, await track.getFirstTimestamp()));
+  if (!found) throw new Unable("frame");
+  return found.canvas as OffscreenCanvas;
 }
 
 /** Writes to the browser's private disk space, so a long video does not have to fit in memory. */
 async function scratchFile(name: string) {
-  try {
-    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("drop", { create: true });
-    const handle = await folder.getFileHandle(name, { create: true });
-    // Workers have this, but TypeScript only knows it from the worker library, which clashes with the page's.
-    const access = await (handle as unknown as { createSyncAccessHandle: () => Promise<{ truncate: (size: number) => void; write: (data: Uint8Array, options: { at: number }) => number; flush: () => void; close: () => void }> }).createSyncAccessHandle();
-    access.truncate(0);
-    const writable = new WritableStream<StreamTargetChunk>({ write: ({ data, position }) => { access.write(data, { at: position }); }, close: () => { access.flush(); access.close(); }, abort: () => access.close() });
-    return { target: new StreamTarget(writable, { chunked: true, chunkSize: 4 * 1024 * 1024 }), file: (): Promise<Blob> => handle.getFile() };
-  } catch {
-    return null; // private windows may refuse
-  }
+  const opened = await scratchHandle(name);
+  if (!opened) return null;
+  const { access, file } = opened;
+  const writable = new WritableStream<StreamTargetChunk>({ write: ({ data, position }) => { access.write(data, { at: position }); }, close: () => { access.flush(); access.close(); }, abort: () => access.close() });
+  return { target: new StreamTarget(writable, { chunked: true, chunkSize: 4 * 1024 * 1024 }), file };
 }
 
 const rate = (bitrate: number) => new Quality({ bitrate: Math.round(bitrate), bitrateMode: "variable" });
@@ -98,15 +96,18 @@ async function prepareAudio(codec: string, channels: number, sampleRate: number)
   else throw new Unable(codec);
 }
 
-function tagsFor(options: JobOptions) {
+async function tagsFor(options: JobOptions, about?: About) {
+  const known = options.embed_metadata === false ? {} : { ...(about?.title ? { title: about.title } : {}), ...(about?.artist ? { artist: about.artist } : {}) };
+  const cover = options.mode === "audio" && options.embed_cover !== false && about?.cover ? [{ data: new Uint8Array(await about.cover.arrayBuffer()), mimeType: about.cover.type, kind: "coverFront" as const }] : undefined;
   // Many files do not say which picture is the cover, and MP4 only takes one that does.
   const front = (images: NonNullable<MetadataTags["images"]>) => images.some((image) => image.kind === "coverFront") ? images : images.map((image, i) => (i ? image : { ...image, kind: "coverFront" as const }));
-  return ({ images, raw: _raw, creationTime: _made, ...text }: MetadataTags): MetadataTags => ({
-    ...(options.embed_metadata === false ? {} : text), ...(options.mode === "audio" && options.embed_cover !== false && images?.length ? { images: front(images) } : {}),
-  });
+  return ({ images: own, raw: _raw, creationTime: _made, ...text }: MetadataTags): MetadataTags => {
+    const images = own?.length ? own : cover;
+    return { ...known, ...(options.embed_metadata === false ? {} : text), ...(options.mode === "audio" && options.embed_cover !== false && images?.length ? { images: front(images) } : {}) };
+  };
 }
 
-export async function convert(file: File, facts: Facts, options: JobOptions, scratch: string, onProgress: (part: number) => void): Promise<{ blob: Blob; ext: string }> {
+export async function convert(file: File, facts: Facts, options: JobOptions, scratch: string, onProgress: (part: number) => void, about?: About): Promise<{ blob: Blob; ext: string }> {
   if (typeof VideoEncoder === "undefined" && options.mode === "video" && !planVideo(facts, options).copyVideo) throw new Unable("no encoder");
   if (options.normalize) throw new Unable("volume");
   const cut = windowOf(options, facts.duration);
@@ -148,7 +149,7 @@ export async function convert(file: File, facts: Facts, options: JobOptions, scr
   try {
     const output = new Output({ format, target: disk?.target ?? memory });
     const conversion = await Conversion.init({
-      input, output, video, audio, tracks: "primary", tags: tagsFor(options), showWarnings: false, ...(cut ? { trim: { start: cut.start, ...(cut.end !== null ? { end: cut.end } : {}) } } : {}),
+      input, output, video, audio, tracks: "primary", tags: await tagsFor(options, about), showWarnings: false, ...(cut ? { trim: { start: cut.start, ...(cut.end !== null ? { end: cut.end } : {}) } } : {}),
       // Copied video can only start at a key frame. That is what "exact frame" off means.
       copy: { shiftTolerance: Infinity, boundaryPolicy: "expand" },
     });

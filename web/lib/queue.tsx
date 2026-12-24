@@ -89,7 +89,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
     for (const job of updates) {
       if (job.status === "done" && mine.current.delete(job.id) && autoSaveRef.current) {
         // Browsers block a burst of downloads, so a post with several files arrives as one ZIP.
-        if (job.files.filter((file) => file.kind === "media").length > 1) saveUrl(engine.archiveUrl(job.id));
+        if (job.files.filter((file) => file.kind === "media").length > 1) saveUrl(engine.archiveUrl(job.id), engine.archiveName(job.id));
         else job.files.forEach((file, i) => setTimeout(() => saveUrl(engine.fileUrl(job.id, file.position), file.name), i * 400));
       }
     }

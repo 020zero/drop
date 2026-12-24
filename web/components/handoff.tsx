@@ -18,8 +18,8 @@ export function readHandoff(): string | null {
   return text.length <= 8000 && text.split("\n").every((line) => /^https?:\/\/\S+$/.test(line)) ? text : null;
 }
 
-/** onRead: this page can read links, but has not been told to yet. Without it, only DROP on a computer can. */
-export function LinkHandoff({ links, onRead }: { links: string[]; onRead?: () => void }) {
+/** onRead: this page can read the links, but has not been told to yet. Without it, only DROP on a computer can. */
+export function LinkHandoff({ links, site, reason, onRead }: { links: string[]; /** Its name, if it is a known one. */ site: string | null; reason: string | null; onRead?: () => void }) {
   const [opened, setOpened] = useState(false);
   const { host, path } = prettyUrl(links[0]);
   const text = links.map((link) => (link.includes("://") ? link : `https://${link}`)).join("\n");
@@ -32,10 +32,8 @@ export function LinkHandoff({ links, onRead }: { links: string[]; onRead?: () =>
   );
   return (
     <div className="animate-enter rounded-[10px] border border-line bg-field p-4">
-      <p className="font-medium">Links need DROP on your computer</p>
-      <p className="pt-1 text-sm text-muted">
-        Browsers do not let a web page fetch media from {host}{more}. The free Windows app can, and it keeps everything on your computer too.
-      </p>
+      <p className="font-medium">{site ? `${site} links need the DROP app` : "This link needs the DROP app"}</p>
+      <p className="pt-1 text-sm text-muted">{reason ?? "This site does not let web pages fetch its media."} {site === "TikTok" ? "The free app for your computer can try, but nobody has tested it there yet." : site ? "The free app for your computer can." : "The free app for your computer knows more sites."}</p>
       <div className="flex flex-wrap gap-2 pt-4">
         <a href={RELEASE} className="flex h-11 items-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover max-sm:w-full max-sm:justify-center sm:h-10">
           Get DROP for Windows<ArrowRight size={16} strokeWidth={2.25} aria-hidden />

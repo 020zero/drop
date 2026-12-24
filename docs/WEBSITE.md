@@ -1,8 +1,8 @@
 # The website
 
-<https://020zero.github.io/drop/> is DROP without a server. Files are converted by the visitor's own browser and never leave the device. It costs nothing to run, because GitHub Pages only hands out files.
+<https://020zero.github.io/drop/> is DROP without a server. Files are converted by the visitor's own browser and never leave the device. Links from open platforms are fetched by the browser too, straight from their site. It costs nothing to run, because GitHub Pages only hands out files.
 
-It cannot download from links. Browsers do not let a page read media from another site, and most media sites need yt-dlp. A pasted link therefore leads to DROP on the visitor's own computer, and the page says why.
+A web page may only read another site if that site allows it. Some open platforms do. YouTube, Instagram, Facebook, TikTok, Pinterest and most others do not, and DROP does not work around that: such a link leads to DROP on the visitor's own computer, and the page says why.
 
 ## Three engines, one interface
 
@@ -11,17 +11,39 @@ The interface only knows the `Engine` in `web/lib/engine/types.ts`. Which one it
 | Build | Engine | Files | Links |
 | --- | --- | --- | --- |
 | `npm run build` | `server.ts` | DROP on this computer | DROP on this computer |
-| `npm run build:site` | `browser/engine.ts` | In the page | Explains, and links to the release |
-| `build:site` with `NEXT_PUBLIC_DROP_API` | `hybrid.ts` | In the page | On that server |
+| `npm run build:site` | `browser/engine.ts` | In the page | Open platforms in the page. The rest is explained, with a link to the release |
+| `build:site` with `NEXT_PUBLIC_DROP_API` | `hybrid.ts` | In the page | Open platforms in the page, the rest on that server |
 
 Pages that exist in only one of them end in `.local.tsx` or `.web.tsx`. The rules for bitrates, sizes and codecs are the same as in `backend/app/media.py`, so both give similar files.
+
+## Links the browser can read
+
+| Site | What works | How it is read |
+| --- | --- | --- |
+| Wikimedia Commons | Files, categories of up to 60 files, pictures opened in Wikipedia | Commons API |
+| Internet Archive | Items with sound, video or pictures. Not lent, streamed-only or restricted items, and not whole collections | Metadata API and the Archive's own `/cors/` address |
+| Bluesky | Video, pictures and sound of public posts, as uploaded | Public API, then the account's own data server |
+| Mastodon | Video, silent clips, sound and pictures of public posts, on servers that show them to visitors | The API of the server in the link |
+| PeerTube | Every quality the instance has, sound, thumbnail. Not if the owner has turned downloads off | The API of the server in the link |
+| Direct links | Video, sound and pictures, if the site allows other pages to read them | The link itself |
+
+The readers are in `web/lib/engine/browser/links.ts`. Each returns the same description of what it found, so previews, choices, conversion and the queue are shared with files. Nothing is offered that the source does not have. If nothing needs converting, the file is saved exactly as the site has it. For sound, the smallest version that carries the full sound is fetched.
+
+### Limits and checks
+
+- Only `https` on its normal port. `http` links are upgraded. Links with a password, to private or local addresses, or to bare IPv6 addresses are refused. After a redirect the final address is checked too, but only once the browser has been there. See [Security](SECURITY-DESIGN.md#the-website).
+- The type of a file is decided by its first bytes, never by its name or by what the server says. A web page or an unknown type is refused.
+- At most 2 GB for one file, or 400 MB where the browser has no private disk space. The limit is checked before and during the transfer, because servers can state a wrong size.
+- A server has 20 seconds to answer, and a transfer may not stand still for more than 30 seconds.
+- An address that has expired is looked up again once. Then the job fails with a reason and can be retried.
+- Three transfers run at a time, and one conversion.
 
 ## How a file is converted
 
 1. **The browser's own encoder**, through WebCodecs and [Mediabunny](https://mediabunny.dev). It can use the video chip of the device. If the picture fits the new format as it is, it is only copied.
 2. **FFmpeg as WebAssembly**, 32 MB before compression. It loads when a file needs it: AVI, WMV and FLV, GIFs, even volume, or a browser without the right encoder. It is kept afterwards, also for use without internet.
 
-Every conversion has its own worker, which is closed when it ends. That is the only sure way to give memory back, and it makes Cancel immediate. Results are written to the browser's private disk space where possible, and deleted when the tab closes or on the next visit.
+Every conversion has its own worker, which is closed when it ends. That is the only sure way to give memory back, and it makes Cancel immediate. Results are written to the browser's private disk space where possible, and deleted on the next visit.
 
 ### Why FFmpeg runs on one core
 
@@ -45,6 +67,8 @@ One computer with 12 cores, Chrome, December 2026. Other devices will differ, an
 | 4 s of WMV to MP4, with FFmpeg | 2.0 s | 319 MB |
 
 Memory that the browser uses outside the page, for example on the video chip, is not included. The first visit transfers about 200 KB before the page is ready. On a simulated slow 4G phone the main content appeared after 1.1 seconds. The offline copy, 3.9 MB before compression, follows in the background.
+
+Links were read in 0.8 to 2.9 seconds, from pasting to the preview, over a home connection: 0.8 s for Mastodon and Commons, 1.4 s for a direct link, 1.9 s for PeerTube and the Internet Archive, and 2.9 s for Bluesky, where three servers have to be asked.
 
 ## What works where
 
@@ -77,11 +101,11 @@ The website does not have to be rebuilt from scratch when a server is affordable
 2. Build the website with `NEXT_PUBLIC_DROP_API=https://your-server`. The page then reads links itself, keeps files on the device, and allows that one extra address in its security policy.
 3. Serve both under **one address**, so that `/api` leads to DROP and everything else to the website.
 
-This was tested on one computer with a proxy in front of both: a link went through the server and a file stayed in the page. With **two different addresses** it does not work yet. DROP sends no CORS headers, and its visitor cookie is not sent across sites. That has to be designed with care when the time comes. The texts on `/media-downloader/` need a new version then, too.
+This was tested on one computer with a proxy in front of both: a link went through the server and a file stayed in the page. Several links pasted at once all go to the server, because the page has not read them yet. With **two different addresses** it does not work yet. DROP sends no CORS headers, and its visitor cookie is not sent across sites. That has to be designed with care when the time comes. The texts on `/media-downloader/` and `/privacy/` need a new version then, too.
 
 ## Publishing
 
-`.github/workflows/website.yml` builds the site, runs the tests on exactly those files, and publishes them if every test passes. To try it on your computer:
+`.github/workflows/website.yml` builds the site, runs the tests on exactly those files, and publishes them if every test passes. A pull request is tested in Chrome, Firefox and, on a Mac, WebKit. When exactly the same sources are published afterwards, the Mac is not used a second time, because GitHub has few of them for free. To try it on your computer:
 
 ```powershell
 cd web; npm run build:site; node site/serve.mjs
@@ -91,10 +115,19 @@ cd web; npm run build:site; node site/serve.mjs
 cd web; npm run test:site
 ```
 
-GitHub allows sites of up to 1 GB and about 100 GB of traffic a month. This one is 35 MB. Security headers cannot be set on GitHub Pages, so the content security policy is part of each page. It lets the page talk only to its own address. Protection against being shown inside another site's frame needs a header and is missing.
+GitHub allows sites of up to 1 GB and about 100 GB of traffic a month. This one is 35 MB. Security headers cannot be set on GitHub Pages, so the content security policy is part of each page. It lets the page talk only to its own address. Other sites are contacted by the worker alone, a separate script that has no access to the page and only accepts the checks above. Protection against being shown inside another site's frame needs a header and is missing.
 
 `robots.txt` only counts at the top of a host, so search engines do not find the one under `/drop/`. The owner has to submit `https://020zero.github.io/drop/sitemap.xml` in Google Search Console once.
 
 ## Search pages
 
-There is a page for each task that the browser can really do, and one honest page about downloading that leads to the desktop version. There are no pages such as "YouTube downloader", because the website cannot do that.
+There is a page for each task that the browser can really do, and one for each open platform it can really read. `/media-downloader/` says what works here and what needs the desktop version. There are no pages such as "YouTube downloader", because the website cannot do that. All of them are the same tool with one field.
+
+## Privacy
+
+[The privacy page](https://020zero.github.io/drop/privacy/) is part of the website. In short:
+
+- Files from the device are never sent anywhere.
+- When a link is read, the site in it and its media servers see the visitor's IP address, browser, the address of this website's host and what was asked for. There is no server in between that could hide it. Cookies and sign-ins are not sent.
+- Links to sites that need the app are recognised by their address, and nothing is requested from them.
+- There are no accounts, cookies, statistics or ads. GitHub logs the IP addresses of visitors to the page itself.

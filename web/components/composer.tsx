@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, FileUp, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { engine } from "@/lib/engine";
-import { isAbort, messageOf } from "@/lib/engine/types";
+import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/outputs";
 import { WEB } from "@/lib/hosted";
 import { useQueueActions } from "@/lib/queue";
-import type { Entry, ItemKind, JobItem, JobOptions, Media, Mode } from "@/lib/types";
+import type { Codec, Entry, ItemKind, JobItem, JobOptions, Media, Mode } from "@/lib/types";
 import { Checkbox, Segmented } from "./fields";
 import { LinkHandoff, readHandoff } from "./handoff";
 import { OptionsSheet } from "./options-sheet";
@@ -23,8 +23,10 @@ type Source =
   | { state: "empty" }
   | { state: "loading"; label: string; percent?: number }
   | { state: "ready"; media: Media }
-  | { state: "error"; message: string; retry?: () => void };
+  | { state: "error"; message: string; retry?: () => void; /** Only DROP on a computer can read it. */ app?: boolean };
 
+/** The name of the site when a link needs DROP on a computer. */
+const needsApp = (link: string) => engine.needsApp?.(link) ?? null;
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 const AUTO: JobOptions = { mode: "auto", container: "original" };
 const MODE_ICONS = { video: Video, audio: Headphones, image: ImageIcon };
@@ -89,6 +91,9 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
   const { links, rest } = useMemo(() => parseLinks(text), [text]);
   const batch = links.length > 1;
   const single = links.length === 1 ? links[0] : null;
+  const closed = useMemo(() => links.filter(needsApp), [links]);
+  // What this page can make, for links it has not read yet. H.264 always works.
+  const [able, setAble] = useState<Codec[] | null>(engine.ready ? ["h264"] : null);
   const media = source.state === "ready" ? source.media : null;
 
   // Saved options are read after hydration, because the exported page cannot know them.
@@ -99,7 +104,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     if (link && engine.links) { setHeld(true); setText(link); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- a page never changes its preset
 
-  const caps = useMemo(() => capabilitiesOf(media, picked, batch), [media, picked, batch]);
+  const caps = useMemo(() => capabilitiesOf(media, picked, batch, able), [media, picked, batch, able]);
   // Always derived, so a choice that stopped being possible can neither be shown nor sent.
   const active = useMemo(() => fit(draft, caps), [draft, caps]);
 
@@ -132,8 +137,11 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     if (window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
   }, [preset]);
 
+  const linked = links.length > closed.length;
+  useEffect(() => { if (linked) void engine.ready?.().then(setAble, () => undefined); }, [linked]);
+
   useEffect(() => {
-    if (!single || !engine.links || held) return;
+    if (!single || !engine.links || held || needsApp(single)) return;
     if (restored.current === single) { restored.current = null; return; }
     const seen = known(single);
     if (seen) return receive(seen);
@@ -143,7 +151,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     const timer = setTimeout(() => {
       setSource({ state: "loading", label: "Reading link" });
       engine.probe(single, controller.signal).then((result) => { read.set(single, { media: result, at: Date.now() }); receive(result); }, (error) => {
-        if (!isAbort(error)) setSource({ state: "error", message: messageOf(error), retry: () => { pasted.current = true; setAttempt((n) => n + 1); } });
+        if (!isAbort(error)) setSource({ state: "error", message: messageOf(error), app: error instanceof ApiError && error.code === "app", retry: () => { pasted.current = true; setAttempt((n) => n + 1); } });
       });
     }, pasted.current ? 0 : 350); // only typing needs a pause to finish
     pasted.current = false;
@@ -271,19 +279,21 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     : media?.kind === "post" && imported ? chosen.map(({ upload_id, probe_id, title }) => ({ upload_id, probe_id, title: title.slice(0, 500) }))
     : media?.kind === "post" ? (chosen.length ? [{ url: media.url!, probe_id: media.probe_id, picks: chosen.map((entry) => entry.pick!), title: media.title.slice(0, 500) }] : [])
     : media ? [{ ...(media.upload_id ? { upload_id: media.upload_id } : { url: media.url! }), probe_id: media.probe_id, title: media.title.slice(0, 500) }]
-    : links.map((url) => ({ url }));
+    : links.filter((link) => !closed.includes(link)).map((url) => ({ url }));
   const typedNonsense = text.trim() !== "" && links.length === 0;
   const problem = items.length && !automatic ? draftProblem(active, caps) : null;
   const reading = !batch && !media && single !== null;
   // Links pasted where nothing can read them, or not yet allowed to be read.
-  const waiting = links.length > 0 && !media && (!engine.links || held);
+  const app = links.length > 0 && !media && (!engine.links || closed.length === links.length || (single !== null && source.state === "error" && source.app === true));
+  const waiting = app || (links.length > 0 && !media && held);
 
   const submit = async (options: JobOptions) => {
     const before = { text, source, draft, picked, usual: usual.current };
     work.current?.abort();
     const sent = add(items, options);
-    // The row is already in the queue, so the form is free for the next link.
-    setText("");
+    // The row is already in the queue, so the form is free for the next link. What this page cannot read stays, with the way to the app.
+    const left = media ? "" : closed.join("\n");
+    setText(left);
     setSource({ state: "empty" });
     setSubmitError(null);
     setOpen(false);
@@ -293,7 +303,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
       await sent;
     } catch (error) {
       setSubmitError(messageOf(error));
-      if (field.current?.value) return; // something new is there by now
+      if ((field.current?.value ?? "") !== left) return; // something new is there by now
       restored.current = single;
       usual.current = before.usual;
       setText(before.text);
@@ -304,7 +314,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
   };
 
   const start = () => {
-    if (waiting) return setHeld(false);
+    if (waiting) return app ? undefined : setHeld(false);
     if (!items.length) {
       setSubmitError(typedNonsense ? "That does not look like a link." : media?.entries ? "Select at least one item." : engine.links ? "Paste a link first." : "Choose a file first.");
       if (!media) field.current?.focus();
@@ -360,8 +370,8 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
         </div>
 
         <div aria-live="polite" className={batch || waiting || source.state !== "empty" ? "pt-4" : ""}>
-          {waiting ? <LinkHandoff links={links} onRead={engine.links ? () => setHeld(false) : undefined} />
-            : batch ? <BatchPreview links={links} onRemove={(link) => type(links.filter((l) => l !== link).join("\n"))} />
+          {waiting ? <LinkHandoff links={links} site={closed.length ? needsApp(closed[0]) : null} reason={source.state === "error" ? source.message : null} onRead={app ? undefined : () => setHeld(false)} />
+            : batch ? <BatchPreview links={links} closed={needsApp} onRemove={(link) => type(links.filter((l) => l !== link).join("\n"))} />
             : source.state === "loading" ? <PreviewSkeleton label={source.label} percent={source.percent} />
             : source.state === "error" ? <PreviewError message={source.message} onRetry={source.retry} />
             : media?.kind === "playlist" ? <PlaylistPreview media={media} selected={picked} onSelect={setPicked} />
@@ -430,7 +440,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
       </form>
 
       {WEB ? (
-        <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Nothing is uploaded.</p>
+        <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Links are fetched straight from their site.</p>
       ) : <p className="pt-4 text-center text-sm text-muted">
         Or{" "}
         <button type="button" onClick={() => filePicker.current?.click()} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">

@@ -1,10 +1,17 @@
-import type { Codec, Media } from "../../types";
-import { convert, frameAt, readMedia, videoCodecs } from "./codecs";
-import { audioArgs, bridgeArgs, gifArgs, videoArgs, withFfmpeg } from "./ffmpeg";
+import type { Codec, Entry, Media } from "../../types";
+import { choose } from "./choose";
+import { convert, frameAt, peek, readMedia, videoCodecs } from "./codecs";
+import { audioArgs, bridgeArgs, gifArgs, missing, videoArgs, withFfmpeg } from "./ffmpeg";
+import { find, SHORT, type Found, type Item } from "./links";
+import { download, Failed, get, headOf, sniff, whole } from "./net";
 import { gifTiming, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
-import { factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Made, type Progress, type Read } from "./plan";
+import { factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
+import { zip } from "./zip";
 
-/* Runs beside the page, so the page stays responsive. One worker handles one conversion and is then thrown away, which also frees its memory. */
+/*
+ * Runs beside the page, so the page stays responsive. One worker handles one conversion and is then thrown away, which also
+ * frees its memory. It is also the only part that talks to other sites, and only about a link that somebody pasted.
+ */
 
 const tell = (answer: Answer) => postMessage(answer);
 const report = (progress: Progress) => tell({ type: "progress", progress });
@@ -39,7 +46,9 @@ async function read(file: File): Promise<Read> {
     }
     return { facts, thumb, media: describe(file, facts, "image", { thumbnail: true }) };
   }
-  const found = await readMedia(file).catch(() => null);
+  // Mediabunny does not know Theora and would call such a video a recording.
+  const theora = sniff(await headOf(file))?.ext === "ogv";
+  const found = theora ? null : await readMedia(file).catch(() => null);
   if (found) {
     const { facts, tags, frame } = found;
     const cover = !facts.vcodec && tags.images?.[0];
@@ -55,7 +64,103 @@ async function read(file: File): Promise<Read> {
   });
 }
 
-async function picture(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
+// -- links ----------------------------------------------------------------------------
+
+const PREVIEW_WITHIN = 3000;
+const limited = async <T,>(count: number, tasks: (() => Promise<T>)[]): Promise<T[]> => {
+  const results: T[] = [];
+  let at = 0;
+  await Promise.all(Array.from({ length: Math.min(count, tasks.length) }, async () => { while (at < tasks.length) { const mine = at++; results[mine] = await tasks[mine](); } }));
+  return results;
+};
+
+/** A picture from another site, or null. Only real pictures come through, and none of them is worth waiting long for. */
+async function still(url: string | null, within: number, most = 12 * 1024 * 1024): Promise<Blob | null> {
+  if (!url) return null;
+  try {
+    const signal = AbortSignal.timeout(within);
+    const response = await get(url, signal);
+    if (!response.ok || Number(response.headers.get("content-length")) > most) { void response.body?.cancel(); return null; }
+    const blob = await whole(response, most);
+    if (!blob) return null;
+    const type = pictureType(await headOf(blob));
+    return type && type !== "heic" ? new Blob([blob], { type: type === "jpg" ? "image/jpeg" : `image/${type}` }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Its preview, or the picture itself when that is small and the preview is kept from web pages. */
+const small = async (item: Item, within: number) => (await still(item.thumb, within)) ?? (item.kind === "image" && item.variants[0].url !== item.thumb && (item.variants[0].size ?? Infinity) < 2e6 ? still(item.variants[0].url, within) : null);
+
+/** What the form needs to know, in the words it already understands from the server. */
+async function look(found: Found): Promise<{ media: Media; thumbs: (Blob | null)[] }> {
+  const one = found.items.length === 1 ? found.items[0] : null;
+  const thumbs = one ? [null as Blob | null] : await limited(12, found.items.map((item) => () => small(item, PREVIEW_WITHIN)));
+  const base: Media = { probe_id: "", url: found.url, kind: "post", title: found.title, uploader: found.uploader, site: found.site, duration: null, thumbnail: false, qualities: [], audio: null, image: null, subtitles: [], note: found.note };
+  const sounds = (item: Item) => item.variants.some((variant) => variant.sound);
+  if (!one) return {
+    thumbs, media: { ...base, total: found.total, audio: found.items.some(sounds) ? { bitrate: null, codec: null, size: null } : null, entries: found.items.map((item, i): Entry => ({ title: item.title, duration: item.duration, url: null, item: null, pick: i + 1, kind: item.kind, width: item.width, height: item.height, thumbnail: Boolean(thumbs[i]) })) },
+  };
+
+  const moving = one.kind === "video" || (one.kind === "gif" && one.variants[0].video);
+  // Some sites do not say how long or large a file is. Its first part usually does.
+  // Theora is left out, because the reader does not know it and would report a video without a picture.
+  const sample = one.variants.find((variant) => variant.ext !== "ogv");
+  const [seen, preview] = await Promise.all([
+    sample && (moving || one.kind === "audio") && (!one.duration || (moving && !one.height)) ? peek(sample.url, 5000) : null,
+    small(one, one.kind === "image" ? 8000 : PREVIEW_WITHIN),
+  ]);
+  if (seen) {
+    const { facts, tags } = seen;
+    Object.assign(one, { duration: facts.duration, width: facts.width || one.width, height: facts.height || one.height });
+    sample!.height ??= facts.vcodec ? shortSide(facts) : null; sample!.fps ??= facts.fps; sample!.codec ??= facts.vcodec;
+    if (!facts.acodec) sample!.sound = false;
+    if (!facts.vcodec) sample!.video = false;
+    if (!one.variants.some((variant) => variant.video)) one.kind = "audio";
+    if (one.kind === "gif" && (facts.duration ?? 0) > SHORT) one.kind = "video";
+    if (found.site === new URL(found.url).hostname.replace(/^www\./, "") && tags.title) { base.title = one.title = tags.title; base.uploader ??= tags.artist ?? null; }
+  }
+  let thumb = preview;
+  if (preview && one.kind === "image") {
+    const bitmap = await createImageBitmap(preview).catch(() => null);
+    if (bitmap) { if (!one.width) Object.assign(one, { width: bitmap.width, height: bitmap.height }); thumb = await thumbnail(bitmap).catch(() => preview); }
+  }
+  thumb ??= seen?.frame ? await thumbnail(seen.frame).catch(() => null) : null;
+
+  const videos = one.variants.filter((variant) => variant.video);
+  const heights = new Map<number, { height: number; fps: number | null; codecs: string[]; size: number | null }>();
+  for (const { height, fps, codec, size } of [...videos].sort((a, b) => Number(b.ext === "mp4") - Number(a.ext === "mp4") || Number(b.original) - Number(a.original)))
+    if (height && !heights.has(height)) heights.set(height, { height, fps: fps && Math.round(fps), codecs: codec ? [codec] : [], size });
+  const offered = [...heights.values()].sort((a, b) => b.height - a.height);
+  // A single size can still be made smaller here, as with a file from the disk.
+  if (offered.length === 1) offered.push(...SIZES.filter((size) => size < offered[0].height).map((height) => ({ height, fps: offered[0].fps, codecs: [], size: null })));
+  const sound = one.variants.find((variant) => variant.sound && !variant.video) ?? one.variants.find((variant) => variant.sound);
+  const { size } = one.variants[0];
+  return {
+    thumbs: [thumb], media: {
+      ...base, kind: one.kind, duration: one.duration, thumbnail: Boolean(thumb) && (one.kind === "image" || Boolean(one.picture)), qualities: offered,
+      audio: sound ? { bitrate: seen?.facts.audioRate ? Math.round(seen.facts.audioRate / 1000) : one.kind === "audio" && size && one.duration ? Math.round(size / 125 / one.duration) : null, codec: seen?.facts.acodec ?? (one.kind === "audio" ? sound.ext : null), size: sound.size } : null,
+      image: one.kind === "image" ? { width: one.width, height: one.height, format: one.variants[0].ext, size } : null,
+    },
+  };
+}
+
+/** Which names a kind of file goes by. The name a site gives is only kept when the content agrees. */
+const FAMILY: Record<string, string[]> = { mp4: ["mp4", "m4v", "m4a", "mov"], mov: ["mov", "mp4"], mkv: ["mkv", "webm"], ogg: ["ogg", "oga", "opus"], opus: ["opus", "ogg"], ogv: ["ogv"], mpg: ["mpg", "mpeg"] };
+
+async function fetchItem({ item, options, name, scratch }: Extract<Ask, { type: "get" }>): Promise<Got> {
+  const { variant, asIs } = choose(item, options);
+  const withCover = options.thumbnail || (options.mode === "audio" && options.embed_cover !== false && !asIs);
+  const [{ file, what }, cover] = await Promise.all([download(variant.url, scratch, report, variant.size), withCover ? still(item.picture, 10_000) : null]);
+  const ext = what.ext === variant.ext || FAMILY[what.ext]?.includes(variant.ext) ? variant.ext : what.ext;
+  if (options.mode === "video" && what.kind === "audio") throw new Refused("There is no video in this.");
+  return { file, ext, cover, name: asIs ? `${safeName(name)}.${ext}` : null };
+}
+
+// -- files ----------------------------------------------------------------------------
+
+async function picture(ask: Making): Promise<Made> {
   const { file, facts, options } = ask;
   let source: ImageBitmap | OffscreenCanvas;
   let name = safeName(ask.name);
@@ -78,9 +183,27 @@ async function picture(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
   return { files: [{ name: `${name}.${ext}`, blob: done, kind: "media" }], warnings: [] };
 }
 
-async function make(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
+/** What players accept as a cover. */
+const COVER = /jpeg|png/;
+const asJpeg = async (picture: Blob): Promise<Blob> => {
+  try {
+    const bitmap = await createImageBitmap(picture);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+    return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+  } catch {
+    return picture; // FFmpeg can still convert it
+  }
+};
+
+type Making = Extract<Ask, { type: "make" }> & { facts: Facts };
+
+async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
+  const ask: Making = { ...asked, facts: asked.facts ?? (await read(asked.file)).facts };
   const { file, facts, options, scratch } = ask;
+  const about = options.mode === "audio" && ask.about?.cover && !COVER.test(ask.about.cover.type) ? { ...ask.about, cover: await asJpeg(ask.about.cover) } : ask.about;
   if (options.mode === "image") return picture(ask);
+  if (options.mode === "video" && !facts.vcodec) throw new Refused("There is no video in this.");
   const began = performance.now();
   const onProgress = (part: number) => { if (performance.now() - began > 80) report({ phase: "converting", percent: Math.min(99.9, part * 100) }); };
   const base = safeName(ask.name);
@@ -91,12 +214,12 @@ async function make(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
     const goal = options.compression === "target" ? options.target_mb! * 1024 * 1024 : null;
     let share = 1;
     try {
-      result = await convert(file, facts, options, scratch, onProgress);
+      result = await convert(file, facts, options, scratch, onProgress, about);
       // Encoders only aim for a bitrate. When a target was missed, aim lower.
       for (let again = 0; goal && result.blob.size > goal && again < 2; again++) {
         share *= (goal / result.blob.size) * 0.95;
         targetRates(options.target_mb! * share, lengthOf(options, facts.duration), Boolean(facts.acodec)); // refuses what cannot work
-        result = await convert(file, facts, { ...options, target_mb: options.target_mb! * share }, scratch, onProgress);
+        result = await convert(file, facts, { ...options, target_mb: options.target_mb! * share }, scratch, onProgress, about);
       }
       if (goal && result.blob.size > goal) warnings.push("The encoder of this browser could not get below the target size.");
     } catch (error) {
@@ -111,16 +234,20 @@ async function make(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
       const bridge = await withFfmpeg(file, report, (run) => run(bridgeArgs(facts, options), "/bridge.mkv", (part) => onProgress(part / 2))!);
       const copy = new File([bridge], file.name);
       const seen = await readMedia(copy);
-      if (seen) result = await convert(copy, { ...seen.facts, videoRate: null }, { ...options, trim_start: null, trim_end: null }, scratch, (part) => onProgress(0.5 + part / 2));
+      if (seen) result = await convert(copy, { ...seen.facts, videoRate: null }, { ...options, trim_start: null, trim_end: null }, scratch, (part) => onProgress(0.5 + part / 2), about);
     }
   }
-  result ??= await withFfmpeg(file, report, async (run, _log, core) => {
+  result ??= await withFfmpeg(file, report, async (run, log, core) => {
     if (options.container === "gif") {
       const { palette, paint } = gifArgs(facts, options);
       if (palette) core.FS.writeFile("/palette.png", new Uint8Array(await run(palette, "/colours.png")!.arrayBuffer()));
       return { blob: run(paint, "/out.gif", onProgress)!, ext: "gif" };
     }
-    const { args, ext } = options.mode === "audio" ? audioArgs(facts, options) : { args: videoArgs(facts, options), ext: options.container };
+    if (about) run(["-i", "/in/source"]);
+    const known = missing(about, about ? log() : "");
+    const cover = options.mode === "audio" && options.embed_cover !== false && ["mp3", "m4a", "flac"].includes(options.container) && !facts.cover ? about?.cover : null;
+    if (cover) core.FS.writeFile("/cover.jpg", new Uint8Array(await cover.arrayBuffer()));
+    const { args, ext } = options.mode === "audio" ? audioArgs(facts, options, known, cover ? (COVER.test(cover.type) ? "copy" : "encode") : null) : { args: videoArgs(facts, options, known), ext: options.container };
     return { blob: run(args, `/out.${ext}`, onProgress)!, ext };
   });
 
@@ -131,6 +258,8 @@ async function make(ask: Extract<Ask, { type: "make" }>): Promise<Made> {
   const files: Made["files"] = [{ name: name.toLowerCase() === file.name.toLowerCase() ? `${base} - converted.${result.ext}` : name, blob: result.blob, kind: "media" }];
   if (options.thumbnail) {
     const cover = (await readMedia(file).catch(() => null))?.tags.images?.[0];
+    const linked = ask.about?.cover;
+    if (!cover && linked) files.push({ name: `${base}.${linked.type.split("/")[1].replace("jpeg", "jpg")}`, blob: linked, kind: "thumbnail" });
     if (cover) files.push({ name: `${base}.${cover.mimeType.split("/")[1].replace("jpeg", "jpg")}`, blob: new Blob([cover.data as Uint8Array<ArrayBuffer>], { type: cover.mimeType }), kind: "thumbnail" });
   }
   return { files, warnings };
@@ -140,12 +269,20 @@ let codecs: Promise<Codec[]> | null = null;
 
 onmessage = async ({ data }: MessageEvent<Ask>) => {
   try {
-    if (data.type === "read") {
-      codecs ??= data.codecs ? Promise.resolve(data.codecs) : videoCodecs();
+    if ("codecs" in data && data.codecs) codecs ??= Promise.resolve(data.codecs);
+    if (data.type === "codecs") tell({ type: "codecs", codecs: await (codecs ??= videoCodecs()) });
+    else if (data.type === "find") {
+      const found = await find(data.link, AbortSignal.timeout(45_000));
+      const [seen, able] = await Promise.all([data.preview ? look(found) : { media: null as unknown as Media, thumbs: [] }, codecs ??= videoCodecs()]);
+      tell({ type: "found", found, ...seen, codecs: able });
+    } else if (data.type === "get") tell({ type: "got", got: await fetchItem(data) });
+    else if (data.type === "zip") tell({ type: "zipped", blob: await zip(data.files) });
+    else if (data.type === "read") {
+      codecs ??= videoCodecs();
       tell({ type: "read", read: await read(data.file), codecs: await codecs });
     } else tell({ type: "made", made: await make(data) });
   } catch (error) {
-    console.error(error);
-    tell({ type: "error", message: error instanceof Refused ? error.message : typeof OffscreenCanvas === "undefined" ? "This browser is too old for this file. Update it, or use DROP on your computer." : "This file could not be converted in the browser. DROP on your computer may be able to." });
+    if (!(error instanceof Refused)) console.error(error);
+    tell({ type: "error", code: error instanceof Failed ? error.code : null, message: error instanceof Refused ? error.message : typeof OffscreenCanvas === "undefined" ? "This browser is too old for this file. Update it, or use DROP on your computer." : data.type === "find" || data.type === "get" ? "Something went wrong while reading this link. Try again." : "This file could not be converted in the browser. DROP on your computer may be able to." });
   }
 };

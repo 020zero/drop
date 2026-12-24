@@ -69,7 +69,7 @@ export const JobRow = memo(function JobRow({ job, onRemoved, onKept, when }: {
           <div className="-mr-2 flex shrink-0 sm:mr-0">
             {active && !sending && <button type="button" onClick={() => attempt(() => cancel(job.id))} className="icon-button" aria-label={`Cancel ${job.title}`}><X {...ICON} /></button>}
             {ready && (
-              <a href={bundle ? engine.archiveUrl(job.id) : engine.fileUrl(job.id, main.position)} download={bundle ? "" : main.name}
+              <a href={bundle ? engine.archiveUrl(job.id) : engine.fileUrl(job.id, main.position)} download={bundle ? engine.archiveName(job.id) : main.name}
                 aria-label={bundle ? `Save all ${job.files.length} files of ${job.title} as a ZIP` : `Save ${main.name}`} className="control flex items-center gap-2 px-3 text-sm">
                 <Download {...ICON} /><span className="max-sm:hidden">{bundle ? "Save all" : "Save"}</span>
               </a>

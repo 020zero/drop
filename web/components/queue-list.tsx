@@ -27,7 +27,7 @@ export function QueueList() {
       </div>
       {error && <p role="alert" className="pt-3 text-sm text-error">{error}</p>}
       <ul>{[...jobs].reverse().map((job) => <JobRow key={job.key ?? job.id} job={job} />)}</ul>
-      {WEB && !health && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay in this tab until you close it. Nothing was uploaded.</p>}
+      {WEB && !health && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay in this tab until you close it.</p>}
       {health && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay here for {health.limits.retention_hours === 1 ? "an hour" : `${health.limits.retention_hours} hours`}, then DROP deletes its copy. Saved files are yours to keep.</p>}
     </section>
   );

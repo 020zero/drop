@@ -10,7 +10,7 @@ DROP is a media downloader and converter that runs on your own Windows computer.
 
 No account, no ads, no tracking and no cloud service.
 
-**Only want to convert a file?** Use <https://020zero.github.io/drop/>. It converts, compresses and trims in your browser, without installing or uploading anything. Links need the version for your computer.
+**Only want to convert a file?** Use <https://020zero.github.io/drop/>. It converts, compresses and trims in your browser, without installing or uploading anything. It also saves media from Bluesky, Mastodon, PeerTube, the Internet Archive and Wikimedia Commons. Links to other sites need the version for your computer.
 
 > [!IMPORTANT]
 > Only download media that you own or have permission to use. DROP does not bypass DRM, logins, paywalls, regional limits or bot checks. See [Responsible use](#responsible-use).

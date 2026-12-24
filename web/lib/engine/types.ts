@@ -1,4 +1,4 @@
-import type { Health, Job, JobItem, JobOptions, Media, Platforms } from "../types";
+import type { Codec, Health, Job, JobItem, JobOptions, Media, Platforms } from "../types";
 
 export class ApiError extends Error {
   constructor(public code: string, message: string) {
@@ -24,6 +24,10 @@ export interface Listener {
 export interface Engine {
   /** Whether it can read links. Without that, the page says so and offers DROP for the computer. */
   links: boolean;
+  /** The name of a site whose links only DROP on a computer can read, or null. Absent when a server reads them. */
+  needsApp?: (url: string) => string | null;
+  /** Gets ready to read links, and tells which video codecs it can make. Absent when a server does the work. */
+  ready?: () => Promise<Codec[]>;
   /** Reads a link. */
   probe: (url: string, signal: AbortSignal) => Promise<Media>;
   /** Reads a file from this computer. */
@@ -42,6 +46,8 @@ export interface Engine {
 
   fileUrl: (jobId: string, position: number) => string;
   archiveUrl: (jobId: string) => string;
+  /** What its ZIP is called. Empty when the server names it. */
+  archiveName: (jobId: string) => string;
   jobThumb: (jobId: string) => string;
   probeThumb: (probeId: string, item?: number) => string;
 }
