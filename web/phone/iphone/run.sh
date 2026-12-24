@@ -26,10 +26,15 @@ for kind in webp avif gif pdf; do cp "$MEDIA/photo12.jpg" "$STORE/kinds/$kind.$k
 touch "$OUT/begin"
 (cd "$HERE" && python3 -m http.server 8140 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! >"$OUT/server.pid")
 cd "$HERE" && xcodegen generate --quiet
-rm -rf "$OUT/run.xcresult"
 set +e
-xcodebuild test -project Phone.xcodeproj -scheme Phone -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/run.xcresult" CODE_SIGNING_ALLOWED=NO $(for name in $ONLY; do echo "-only-testing:PhoneTests/PhoneTests/$name"; done) >"$OUT/xcodebuild.log" 2>&1
-code=$?
+for try in 1 2 3; do
+  rm -rf "$OUT/run.xcresult"
+  xcodebuild test -project Phone.xcodeproj -scheme Phone -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/run.xcresult" CODE_SIGNING_ALLOWED=NO $(for name in $ONLY; do echo "-only-testing:PhoneTests/PhoneTests/$name"; done) >"$OUT/xcodebuild.log" 2>&1
+  code=$?
+  # On a slow Mac a fresh iPhone is still busy with itself, and then no test has even begun.
+  grep -q "failed to initialize for UI testing" "$OUT/xcodebuild.log" || break
+  echo "the iPhone was not ready yet (try $try)"; sleep 45
+done
 grep -E "^SAY|^   \. |error:|Test Case .*(passed|failed)|BUILD FAILED" "$OUT/xcodebuild.log" | cut -c1-900
 echo "== arrived on the iPhone"
 mkdir -p "$OUT/files"
@@ -50,5 +55,8 @@ try:
             os.rename(f"{folder}/{a['exportedFileName']}", f"{folder}/{name}-{n:02}{kind}")
 except Exception as problem: print("pictures:", problem)
 P
+find ~/Library/Logs/DiagnosticReports "$DEVICE/Library/Logs" -name "*.ips" -newer "$OUT/begin" 2>/dev/null | while IFS= read -r report; do
+  echo "broke down: $(basename "$report")"; grep -m 6 -E '"(captureTime|procName|type|signal|indicator|namespace|reason)"' "$report" | cut -c1-240
+done
 kill "$(cat "$OUT/server.pid")" 2>/dev/null
 exit $code

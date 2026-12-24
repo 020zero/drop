@@ -19,7 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
 - The preview of a link no longer disappears when the same link is pasted again.
-- Facebook videos are saved as H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
+- Facebook videos saved as MP4 are H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
 - Some YouTube Shorts arrived as AV1 because that version is a few lines larger than the H.264 one. They count as the same size now.
 - A shared Facebook link that only opens for signed-in accounts now says so.
 - Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.

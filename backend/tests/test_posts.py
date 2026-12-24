@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from app import platforms, posts
-from app.errors import DropError
+from app.errors import DropError, explain
 from app.posts import Page
 from app.security import validate_url
 
@@ -181,8 +181,9 @@ def test_titles_and_login_pages():
     assert platforms.site_name("TwitterBroadcast", "x.com") == "X"
 
 
-@pytest.mark.parametrize("link", ["https://www.facebook.com/share/r/15JaCNTNva/", "https://fb.watch/9WktuN9j-z/"])
-def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch, link):
+@pytest.mark.parametrize("link,code", [("https://www.facebook.com/share/r/15JaCNTNva/", "login_required"), ("https://fb.watch/9WktuN9j-z/", "login_required"),
+                                       ("https://t.co/abc", "unsupported")])
+def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch, link, code):
     from io import BytesIO
 
     from test_outputs import make_worker
@@ -193,7 +194,7 @@ def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypat
         if "fb.watch" in link:
             raise HTTPError(Response(BytesIO(), f"https://www.fb.watch/login/?next={link}", {}, 302), redirect_loop=True)
         return Response(BytesIO(), link, {})
-    def nothing(url): raise ValueError(f"Unsupported URL: {url}")
+    def nothing(url): raise DropError(*explain(f"Unsupported URL: {url}"))
 
     worker = make_worker(tmp_path)
     monkeypatch.setattr(worker.ydl, "urlopen", answer)
@@ -202,7 +203,7 @@ def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypat
     monkeypatch.setattr(posts, "declared", lambda web, url: None)
     with pytest.raises(DropError) as refused:
         worker.read(link)
-    assert refused.value.code == "login_required"
+    assert refused.value.code == code
 
 
 # -- through the whole application ---------------------------------------------------------

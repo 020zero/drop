@@ -191,30 +191,65 @@ def test_localhost_answers_on_both_addresses():
         listener.close()
 
 
-def make_worker(folder, task="probe"):
+def make_worker(folder, task="probe", mode="video"):
     from app.worker import Worker
 
     return Worker({"task": task, "work_dir": str(folder), "max_file_bytes": 10**8, "ffprobe": SETTINGS.ffprobe, "ffmpeg": SETTINGS.ffmpeg,
-                   "proxy": "", "cache_dir": str(folder), "max_playlist": 5})
+                   "proxy": "", "cache_dir": str(folder), "max_playlist": 5, "options": {"mode": mode}})
+
+
+def plain_file(address):
+    """What a site offers without a word about it."""
+    return {"url": address, "vcodec": None, "acodec": None, "protocol": "http", "ext": "mp4"}
+
+
+NEWER = [{"url": "x", "vcodec": "av01.0.04M.08", "acodec": "none", "width": height * 16 // 9, "height": height, "protocol": "https"} for height in (720, 1080)]
 
 
 @pytest.mark.parametrize("task", ["probe", "download"])
 def test_a_file_that_plays_everywhere_is_found_when_a_site_does_not_describe_it(site, tmp_path, task):
     from app.formats import select
 
-    small, plain = ({"url": f"{site}/{name}", "vcodec": None, "acodec": None, "protocol": "http", "ext": "mp4"} for name in ("short.mp4", "clip.mp4"))
-    newer = [{"url": "x", "vcodec": "av01.0.04M.08", "acodec": "none", "width": height * 16 // 9, "height": height, "protocol": "https"} for height in (720, 1080)]
-    info = {"duration": 8, "formats": [small, plain, *newer]}
+    small, plain = (plain_file(f"{site}/{name}") for name in ("short.mp4", "clip.mp4"))
+    info = {"duration": 8, "formats": [small, plain, *NEWER]}
     make_worker(tmp_path, task).measure(info)
     assert (plain["vcodec"], plain["height"], plain["acodec"]) == ("h264", 720, "aac") and plain["filesize"] > 1000
     assert select(info["formats"], "video", "mp4", 720, None) == [plain]
-    assert select(info["formats"], "video", "mp4", None, None)[0] is newer[1]
+    assert select(info["formats"], "video", "mp4", None, None)[0] is NEWER[1]
 
 
-@pytest.mark.parametrize("name,sound", [("clip.mp4", "aac"), ("short.mp4", "none")])
+@pytest.mark.parametrize("name,sound", [("clip.mp4", True), ("short.mp4", False)])
 def test_sound_is_checked_when_a_site_does_not_say(site, tmp_path, name, sound):
-    worker = make_worker(tmp_path)
-    unsure = [{"url": f"{site}/{name}", "vcodec": None, "acodec": None, "protocol": "http"} for _ in range(2)]
-    info = {"duration": 8, "formats": [*unsure, {"url": "x", "vcodec": "h264", "acodec": "none", "height": 480, "protocol": "https"}]}
-    worker.measure(info)
-    assert [f["acodec"] for f in info["formats"]] == [sound, sound, "none"]
+    from app.formats import has_audio
+
+    info = {"duration": 8, "formats": [*(plain_file(f"{site}/{name}") for _ in range(5)), {"url": "x", "vcodec": "h264", "acodec": "none", "height": 480, "protocol": "https"}]}
+    make_worker(tmp_path).measure(info)
+    assert [has_audio(f) for f in info["formats"]] == [sound] * 5 + [False]
+
+
+@pytest.mark.parametrize("task,mode", [("probe", "video"), ("job", "video"), ("job", "audio")])
+def test_a_silent_file_says_nothing_about_the_others(site, tmp_path, task, mode):
+    from app.formats import select
+
+    loud, silent = (plain_file(f"{site}/{name}") for name in ("clip.mp4", "short.mp4"))
+    info = {"duration": 8, "formats": [loud, silent, *NEWER]}
+    make_worker(tmp_path, task, mode).measure(info)
+    assert loud in select(info["formats"], "audio", "mp3", None, None) and silent["acodec"] == (None if mode == "audio" else "none")
+
+
+def test_only_files_that_matter_are_looked_at(site, tmp_path, monkeypatch):
+    worker, seen = make_worker(tmp_path, "job"), []
+    monkeypatch.setattr(worker, "sample", lambda chosen, most=3: (seen.append(chosen["url"]), (None, None))[1])
+    items = [{"info": {"duration": 8, "formats": [plain_file(f"{site}/{n}.mp4"), *NEWER]}} for n in (1, 2, 3)]
+    worker.spec["picks"] = [2]
+    worker.measure_all({"items": items})
+    assert seen == [f"{site}/2.mp4"]
+    worker.options["mode"] = "audio"  # which of the videos plays in more places does not matter then
+    worker.measure_all({"items": items})
+    assert len(seen) == 1
+
+
+def test_the_size_of_an_error_page_is_not_the_size_of_a_video(site, tmp_path):
+    page = plain_file(f"{site}/empty.html")
+    make_worker(tmp_path).measure({"formats": [page]})
+    assert "filesize" not in page
