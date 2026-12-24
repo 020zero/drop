@@ -9,7 +9,7 @@ https://files.pythonhosted.org/packages/source/p/pycryptodomex/pycryptodomex-3.2
 https://files.pythonhosted.org/packages/source/b/brotli/brotli-1.2.1.tar.gz 02b2f7b5a83485efe448a44ddf7983def05c3bb1dcf917d4f7154070260e13de
 END
 rustup target add x86_64-linux-android aarch64-linux-android
-python -m pip install --quiet --disable-pip-version-check "cibuildwheel==4.4.0"
+python -m pip install --quiet --disable-pip-version-check "cibuildwheel[uv]==4.4.0"
 export CIBW_BUILD="cp314-*" CIBW_ARCHS="x86_64 arm64_v8a" CIBW_TEST_SKIP="*" CIBW_BUILD_FRONTEND="build[uv]" ANDROID_API_LEVEL=29
 mkdir -p "$OUT"
 while read -r url sum; do
