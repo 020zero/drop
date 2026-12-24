@@ -59,6 +59,8 @@ async function open(path = "") {
   // What an earlier attempt left open would lie above the page.
   for (let i = 0; i < 4 && !nodes().some((n) => n.kind === "android.webkit.WebView" || n.desc === "Web View"); i++) { shell("input keyevent BACK"); await wait(900); }
   await page.goto(SITE + path, { waitUntil: "load" });
+  await page.evaluate(() => localStorage.clear()); // what the case before had chosen
+  await page.reload({ waitUntil: "load" });
   await page.getByRole("button", { name: "Choose files" }).waitFor();
   await wait(700);
   const later = nodes().find(named(/^No thanks$/)); // Chrome's own question about notifications
@@ -66,7 +68,7 @@ async function open(path = "") {
 }
 
 /** Android's own picker shows pictures and videos without their names. */
-const LOOKS = { "phone.mp4": /^Video .* 00:12$/, "iphone.mov": /^Video .* 00:08$/, "long.mp4": /^Video .* 01:00$/, "huge.mp4": /^Video .* 09:00$/, "photo12.jpg": /^Photo .* Jan 12, /, "photo48.jpg": /^Photo .* Apr 8, / };
+const LOOKS = { "phone.mp4": /^Video .* 00:12$/, "iphone.mov": /^Video .* 00:08$/, "long.mp4": /^Video .* 00:24$/, "huge.mp4": /^Video .* 09:00$/, "photo12.jpg": /^Photo .* Jan 12, /, "photo48.jpg": /^Photo .* Apr 8, / };
 
 /** Through whatever Android offers for choosing a file. */
 async function pick(file) {
