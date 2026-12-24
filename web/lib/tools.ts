@@ -96,7 +96,7 @@ const RIGHTS = { question: "May I keep it?", answer: "That depends on who made i
 /** Pages about one place that links come from. They exist only where the browser can really do it, and are found through /media-downloader/. */
 export const SOURCES: Tool[] = [
   {
-    slug: "bluesky-video-downloader", name: "Bluesky", title: "Bluesky Video Downloader: Save Videos and Photos | DROP",
+    slug: "bluesky-downloader", name: "Bluesky", title: "Bluesky Video Downloader: Save Videos and Photos | DROP",
     description: "Save videos and photos from a public Bluesky post, or only the sound as MP3. Works in your browser with no ads, no account and no extension.",
     heading: "Bluesky video downloader", lead: "Paste the link of a public post to save its video, photos or sound.", accept: VIDEO, preset: { mode: "video", format: "mp4" },
     notes: [
@@ -106,7 +106,7 @@ export const SOURCES: Tool[] = [
       { question: "Why is a post refused?", answer: "Some people only show their posts to signed-in visitors. DROP respects that. Posts that only embed a GIF or a link from elsewhere have no file of their own." }, PATH, RIGHTS],
   },
   {
-    slug: "mastodon-video-downloader", name: "Mastodon", title: "Mastodon Video Downloader for Any Server | DROP",
+    slug: "mastodon-downloader", name: "Mastodon", title: "Mastodon Video Downloader for Any Server | DROP",
     description: "Save video, GIFs, audio and photos from public Mastodon posts on any server. Works in your browser with no ads, no account and no extension.",
     heading: "Mastodon video downloader", lead: "Paste the link of a public post, from any Mastodon server.", accept: VIDEO, preset: { mode: "video", format: "mp4" },
     notes: [
