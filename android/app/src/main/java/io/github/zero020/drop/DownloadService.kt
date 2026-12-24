@@ -56,6 +56,10 @@ class DownloadService : Service() {
                 when (job.getString("status")) {
                     "queued", "running" -> { active++; title = job.optString("title"); percent += job.optJSONObject("progress")?.optDouble("percent", 0.0) ?: 0.0 }
                     "done" -> if (kept.getStringSet(WAITING, emptySet())!!.contains(id)) { save(job); forget(this, id) }
+                    "failed" -> if (kept.getStringSet(WAITING, emptySet())!!.contains(id)) {
+                        forget(this, id)
+                        if (!MainActivity.visible) tell("Not done: ${job.optString("title")}", job.optString("error_message"), null) // in DROP itself the queue says so
+                    }
                     else -> forget(this, id)
                 }
             }
@@ -71,7 +75,7 @@ class DownloadService : Service() {
                     shown = now to SystemClock.elapsedRealtime()
                     notes.notify(1, progress(what, percent / active))
                 }
-            } else if (++quiet > 2 && stopSelfResult(newest)) break
+            } else if (++quiet > (if (jobs == null && Engine.alive) 90 else 2) && stopSelfResult(newest)) break // an engine that starts again has news in a moment
             SystemClock.sleep(700)
         }
         if (awake.isHeld) awake.release()
@@ -94,7 +98,8 @@ class DownloadService : Service() {
     private fun tell(what: String, about: String, open: Uri?) {
         if (MainActivity.visible) { Handler(Looper.getMainLooper()).post { Toast.makeText(this, what, Toast.LENGTH_SHORT).show() }; return }
         val show = if (open == null) back() else PendingIntent.getActivity(this, about.hashCode(), Intent(Intent.ACTION_VIEW).setDataAndType(open, contentResolver.getType(open)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE)
-        notes.notify(about.hashCode(), Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_note).setContentTitle(what).setContentText(about).setContentIntent(show).setAutoCancel(true).build())
+        notes.notify((what + about).hashCode(), Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_note).setContentTitle(what).setContentText(about).setStyle(Notification.BigTextStyle().bigText(about))
+            .setContentIntent(show).setAutoCancel(true).build())
     }
 
     private fun back() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

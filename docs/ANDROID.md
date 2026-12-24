@@ -34,7 +34,7 @@ Sites change every few weeks, and only a newer yt-dlp can read them then. The ap
 - Android lets every app connect to ports on the phone. The server therefore only answers requests with a key that is new at every start and never leaves the app. It listens on `127.0.0.1` only.
 - The server picks a free port itself and tells the app, so no other app can take that port first.
 - The server ends when the app ends.
-- Android may end the server to get memory back. While DROP is open it starts again at once, otherwise when DROP is opened. A notification says what was not finished, and the queue offers to try it again.
+- Android may end the server to get memory back. While DROP is open it starts again at once, otherwise when DROP is opened. A notification says what was not finished, as for every download that fails while another app is in front, and the queue offers to try it again.
 - The app asks for no access to photos, files, contacts or location. It needs the internet, a notification while it works, and permission to stay awake meanwhile.
 - The phone's backup does not include the app's data.
 

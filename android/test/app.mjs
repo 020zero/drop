@@ -12,7 +12,7 @@ const row = (page) => page.locator("li", { has: page.getByRole("button", { name:
 const text = async (page) => (await row(page).innerText()).replace(/\s+/g, " ").slice(0, 120);
 const press = (page) => page.locator("form button[type=submit]").click();
 const downloads = () => shell("ls -1 /sdcard/Download/ 2>/dev/null").split("\n").filter(Boolean);
-const FILM_NAME = /big_buck_bunny|Starting|downloads$/;
+const FILM_NAME = /big_buck_bunny|Starting|downloads$|DROP was stopped/;
 /** Android's list of notifications, with DROP's opened as far as it goes. */
 async function notifications() {
   shell("cmd statusbar expand-notifications"); await wait(2000);
@@ -26,11 +26,29 @@ async function notifications() {
   const now = nodes().filter((n) => n.app === "com.android.systemui"), from = now.findIndex((n) => FILM_NAME.test(n.text));
   return from < 0 ? "" : now.slice(Math.max(0, from - 3), from + 6).map((n) => n.text || n.desc).filter(Boolean).join(" | ");
 }
-/** Home, and on a busy phone that takes a moment. */
+/** Home. On a busy phone it takes a moment until that is in front, and then another until Android tells DROP that nobody sees it any more. */
 async function leave() {
   shell("input keyevent HOME");
   for (let i = 0; i < 20 && shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").includes(APP); i++) await wait(500);
+  const stopped = () => /state=(STOPPED|DESTROYED)/.test(shell(`dumpsys activity activities | grep -A 80 'Hist .*${APP}' | grep -m 1 -oE 'state=[A-Z_]+' || true`));
+  for (let i = 0; i < 24 && !stopped(); i++) await wait(500);
   await wait(800);
+}
+/** Nothing of a download that ended may keep running. */
+const busy = () => processes().filter((line) => line.includes("worker.py") || line.includes("ffmpeg"));
+/** Waits for a notification about DROP that says this. */
+async function told(pattern) {
+  for (let i = 0; ; i++) {
+    const now = await notifications();
+    if (pattern.test(now)) return now;
+    if (i > 5) throw new Error(`the notifications say "${now}", and there is still ${processes().join(" ; ") || "nothing"} | in front: ${shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim()}`);
+    shell("cmd statusbar collapse"); await wait(1500);
+  }
+}
+/** A download that failed can be tried again. It is then cancelled, so that it does not count as a failure of the next test. */
+async function retried(page) {
+  const button = (name) => page.getByRole("button", { name }).first();
+  await button(/^Retry /).click(); await button(/^Cancel /).waitFor(); await wait(700); await button(/^Cancel /).click(); await button(/^Retry /).waitFor();
 }
 /** Android's file picker drops a press while its list is still being loaded. */
 async function pick(name) {
@@ -40,7 +58,7 @@ async function pick(name) {
   }
   throw new Error(`the file picker does not close: ${words().slice(0, 300)}`);
 }
-const processes = () => shell("ps -A -o PID,ARGS").split("\n").filter((line) => line.includes("libdrop_")).map((line) => line.trim().slice(0, 150));
+const processes = () => shell("ps -A -o PID,ARGS").split("\n").filter((line) => line.includes("libdrop_")).map((line) => line.trim().slice(0, 400));
 let page;
 
 const CASES = {
@@ -101,13 +119,25 @@ const CASES = {
     end(); await restarted("while DROP was in front");
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); await press(page);
     for (let i = 0; i < 120 && !/converting/i.test(await text(page)); i++) await wait(500); // then FFmpeg is at work, and has to end too
-    await leave(); end(); await wait(4000);
-    const told = await notifications(), left = processes(); shot("stopped"); shell("cmd statusbar collapse");
-    if (!/was stopped/.test(told) || left.length) throw new Error(`the notifications say "${told}", and there is still ${left.join(" ; ") || "nothing"}`);
+    await leave(); end(); await wait(3000);
+    const note = await told(/was stopped|Not done/), left = busy(); shot("stopped"); shell("cmd statusbar collapse");
+    if (left.length) throw new Error(`still running: ${left.join(" ; ")}`);
     shell(`am start -n ${APP}/.MainActivity`); await restarted("when DROP was opened");
-    const button = (name) => page.getByRole("button", { name }).first();
-    await button(/^Retry /).click(); await button(/^Cancel /).waitFor(); await wait(700); await button(/^Cancel /).click(); await button(/^Retry /).waitFor();
-    return `it starts again by itself, and in the background a notification says: ${told}`;
+    await retried(page);
+    return `it starts again by itself, and in the background a notification says: ${note}`;
+  },
+  "a download fails while nobody looks": async () => {
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); await press(page);
+    for (let i = 0; i < 120 && !/converting/i.test(await text(page)); i++) await wait(500);
+    await leave(); quiet();
+    const worker = processes().find((line) => line.includes("worker.py"));
+    if (!worker) throw new Error(`nothing is at work: ${processes().join(" ; ")}`);
+    shell(`run-as ${APP} kill -9 ${worker.split(/\s+/)[0]}`); await wait(2000); // as Android does it when memory runs out
+    const note = await told(/Not done/), left = busy(); shot("failed"); shell("cmd statusbar collapse");
+    if (left.length) throw new Error(`still running: ${left.join(" ; ")}`);
+    shell(`am start -n ${APP}/.MainActivity`); await wait(1500); page = await again(page);
+    const queue = await text(page); await retried(page);
+    return `${note} | in the queue: ${queue}`;
   },
   "other apps get nothing": async () => {
     const answers = ports().map((p) => `${p}: ${shell(`printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | timeout 10 nc -w 3 127.0.0.1 ${p} | head -1`).trim()}`);
@@ -141,7 +171,7 @@ const CASES = {
     const at = await text(page);
     await page.getByRole("button", { name: /^Cancel / }).first().click();
     await page.getByRole("button", { name: /^Retry / }).first().waitFor(); await wait(2500);
-    const stopped = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
+    const stopped = await text(page); const left = busy();
     if (downloads().length !== before || left.length) throw new Error(`still busy: ${left.join(" ; ")}`);
     await page.getByRole("button", { name: /^Retry / }).first().click();
     return `at "${at}" cancelled: "${stopped}", then ${inspect(await saved(page))}`;
@@ -183,7 +213,7 @@ const CASES = {
       presses++; await wait(2500);
     }
     await wait(1500); shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1500);
-    const now = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
+    const now = await text(page); const left = busy();
     if (!/cancelled/i.test(now) || left.length || downloads().length !== before) throw new Error(`${now} ; ${presses} presses ; ${said().match(/ cancel.*/g)?.join(" ; ")} ; ${left.join(" ; ")}`);
     return `${now}${presses > 1 ? ` after ${presses} presses` : ""}`;
   },
@@ -226,6 +256,7 @@ for (const [name, work] of Object.entries(CASES)) {
     shot(`${name}-problem`);
     shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1000);
     page = await again(page);
+    await page.getByRole("button", { name: "Clear finished" }).click({ timeout: 3000 }).catch(() => {}); // the next one starts without it
   }
 }
 const stuck = adb("logcat", "-d", "-b", "events").split("\n").filter((line) => line.includes("am_anr") && line.includes(APP));
