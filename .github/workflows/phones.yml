@@ -30,7 +30,7 @@ jobs:
           (cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
           bash web/phone/media.sh media
       - name: Start an Android phone
-        run: bash android/test/emulator.sh 36 google_apis
+        run: bash web/phone/emulator.sh 36 google_apis
       - name: Use the website
         run: |
           adb shell settings put system screen_off_timeout 1800000
