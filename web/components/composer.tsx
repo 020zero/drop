@@ -6,7 +6,7 @@ import { APP, native, SHARED } from "@/lib/app";
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
-import { hasPicker, MEDIA, pickFiles } from "@/lib/pick";
+import { greysOut, hasPicker, MEDIA, pickFiles } from "@/lib/pick";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
@@ -233,6 +233,7 @@ export function Composer({ onQueued, preset, accept = MEDIA, watch = false }: {
   };
 
   const choose = () => {
+    if (greysOut(accept)) filePicker.current?.removeAttribute("accept");
     if (!hasPicker()) { filePicker.current?.click(); return; }
     void pickFiles(accept).then((files) => { if (!files) filePicker.current?.click(); else if (files.length) void upload(files); });
   };

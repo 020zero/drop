@@ -1,10 +1,15 @@
 import { isAbort } from "./engine/types";
 
-/** What the file dialogs offer. Browsers do not count every one of these endings as a video. */
+/** What the file dialogs offer. Browsers do not count every one of these endings as a video or a sound. */
 export const VIDEO = "video/*,.mkv,.avi,.flv,.wmv,.ts";
-/** Safari on iPhones takes audio/* for videos and greys out every song, so the endings are named too. It does not know .caf by its ending. */
-export const SOUND = "audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.caf,.flac,.ogg,.oga,.opus,.amr,.wma,audio/x-caf";
+export const SOUND = "audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.caf,.flac,.ogg,.oga,.opus,.amr,.wma";
 export const MEDIA = `${VIDEO},${SOUND},image/*`;
+
+/**
+ * iPhones and iPads take audio/* for videos, and they grey out files of a kind they do not know, MKV, WMA and CAF among
+ * them, even when the page names the ending. So there everything can be chosen, except on the pages for pictures.
+ */
+export const greysOut = (accept: string) => accept.includes("video/") && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
 /*
  * Before a page's own field for several kinds of media opens, Chrome on Android asks whether it may use the camera, and

@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - { name: 1, tests: "test1Facts test1Kinds test3VideoFromLibraryToMP3 test4Song test4VideoTo360p" }
+          - { name: 1, tests: "test1Facts test1Kinds test3VideoFromLibraryToMP3 test4Mkv test4Song test4VideoTo360p" }
           - { name: 2, tests: "test4VideoCompressed test5HeicFromLibrary test5HeicFromFiles test6PhotoToWebp test6LargePhoto" }
           - { name: 3, tests: "test2FirstLook test7CancelAndRetry test8InTheBackground test9LargeVideoToMP3 testALink testBYouTube" }
     steps:

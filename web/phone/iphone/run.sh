@@ -18,7 +18,7 @@ for d in "$ROOT"/*/; do
   if [ "$(plutil -extract MCMMetadataIdentifier raw "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null)" = group.com.apple.FileProvider.LocalStorage ]; then BOX=$d; fi
 done
 [ -n "$BOX" ] || { echo "no place for files on this iPhone"; ls "$ROOT"; exit 1; }
-STORE="${BOX}File Provider Storage"; mkdir -p "$STORE/kinds"; cp "$MEDIA"/*.{mp4,jpg,HEIC} "$STORE/"; cp "$MEDIA/song.mp3" "$STORE/a-song.mp3"; ls "$STORE" # nine at most: what is out of sight cannot be chosen
+STORE="${BOX}File Provider Storage"; mkdir -p "$STORE/kinds"; cp "$MEDIA"/*.{mp4,jpg,HEIC} "$STORE/"; cp "$MEDIA/song.mp3" "$STORE/a-song.mp3"; cp "$MEDIA/film.mkv" "$STORE/a-film.mkv"; ls "$STORE" # nine at most: what is out of sight cannot be chosen
 # One file of every kind, to see which of them iOS lets a page have. Only the endings matter for that.
 for kind in mp3 m4a aac wav aif aiff caf flac ogg oga opus amr wma; do cp "$MEDIA/song.mp3" "$STORE/kinds/$kind.$kind"; done
 for kind in mp4 mov m4v 3gp mkv webm avi wmv flv ts; do cp "$MEDIA/iphone.mov" "$STORE/kinds/$kind.$kind"; done

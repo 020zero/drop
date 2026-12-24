@@ -101,7 +101,7 @@ final class PhoneTests: XCTestCase {
         XCTFail("iOS does not open \(file)")
     }
 
-    /// Which kinds iOS lets the reader choose. It greys out what the page did not ask for.
+    /// Which kinds iOS lets the reader choose. It greys out what it does not know, unless the page takes everything.
     func test1Kinds() {
         for page in ["", "audio-converter/"] {
             open(page)
@@ -114,6 +114,7 @@ final class PhoneTests: XCTestCase {
                 safari.swipeUp(); sleep(1)
             }
             say("\(page) can be chosen: \(seen.filter(\.value).keys.sorted()), greyed out: \(seen.filter { !$0.value }.keys.sorted())")
+            XCTAssertTrue(seen.count > 20 && !seen.values.contains(false), "iOS greys out some files")
             safari.terminate()
         }
     }
@@ -131,8 +132,8 @@ final class PhoneTests: XCTestCase {
         if let done = first([safari.buttons["Add"], safari.buttons["Done"], safari.navigationBars.buttons["Add"]], within: 4) { done.tap() }
     }
 
-    /// iOS converts a video from the library before it hands it over. A simulator needs the better part of a minute for that.
-    private func waitForChoices(_ seconds: TimeInterval = 150) {
+    /// iOS converts a video from the library before it hands it over. A simulator needs the better part of a minute for that, and minutes the first time.
+    private func waitForChoices(_ seconds: TimeInterval = 300) {
         let start = Date()
         if !control("Video").waitForExistence(timeout: seconds) { shot("not-read"); say("page: \(words())"); outline(web); XCTFail("the file was not read") }
         say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
@@ -195,6 +196,9 @@ final class PhoneTests: XCTestCase {
     // DROP remembers what was chosen last, so each of these says again that it wants a video.
     func test4VideoTo360p() { open(); pickFromPhotos("Video"); waitForChoices(); control("Video").tap(); choose("Quality", "360p"); submit.tap(); finish(within: 300) }
 
+    /// iPhones do not play these, and do not know what they are.
+    func test4Mkv() { open(); pickFile("a-film.mkv"); waitForChoices(); shot("chosen"); control("Video").tap(); choose("Format", "MP4"); submit.tap(); finish(within: 180) }
+
     func test4Song() { open("audio-converter/"); pickFile("a-song.mp3"); waitForChoices(); shot("chosen"); choose("Format", "WAV"); submit.tap(); finish(within: 120) }
 
     func test5HeicFromLibrary() { open(); pickFromPhotos("Photo"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
@@ -206,7 +210,7 @@ final class PhoneTests: XCTestCase {
     func test6PhotoToWebp() { open(); pickFile("photo12.jpg"); waitForChoices(); choose("Format", "WEBP"); submit.tap(); finish(within: 120) }
 
     func test7CancelAndRetry() {
-        open(); pickFromPhotos("Video", long: true); waitForChoices(300); control("Video").tap(); choose("Quality", "480p"); submit.tap()
+        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap()
         let cancel = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 10)); sleep(1); cancel.tap()
         let retry = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch
@@ -216,14 +220,14 @@ final class PhoneTests: XCTestCase {
     }
 
     func test8InTheBackground() {
-        open(); pickFromPhotos("Video", long: true); waitForChoices(300); control("Video").tap(); choose("Quality", "480p"); submit.tap(); sleep(2)
+        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap(); sleep(2)
         say("before: \(words())")
         XCUIDevice.shared.press(.home); sleep(25); safari.activate(); sleep(1)
         say("after 25 s elsewhere: \(words())"); shot("back")
         finish(within: 420)
     }
 
-    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(180); control("Audio").tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
+    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(); control("Audio").tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
 
     func testALink() {
         open()

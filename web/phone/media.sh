@@ -8,6 +8,7 @@ ffmpeg $q -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i "sine=frequenc
 ffmpeg $q -display_rotation 90 -i flat.mp4 -c copy phone.mp4
 ffmpeg $q -t 8 -i flat.mp4 -c:v libx265 -preset ultrafast -tag:v hvc1 -x265-params log-level=error -c:a copy iphone.mov
 ffmpeg $q -stream_loop 1 -i flat.mp4 -c copy long.mp4
+ffmpeg $q -i flat.mp4 -c copy film.mkv
 ffmpeg $q -stream_loop 44 -i flat.mp4 -c copy huge.mp4
 ffmpeg $q -f lavfi -i testsrc2=size=4032x3024 -frames:v 1 -q:v 3 photo12.jpg
 ffmpeg $q -f lavfi -i testsrc2=size=8064x6048 -frames:v 1 -q:v 3 photo48.jpg
