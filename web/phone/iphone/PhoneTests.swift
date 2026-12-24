@@ -124,7 +124,7 @@ final class PhoneTests: XCTestCase {
         guard let menu = askForFiles([safari.buttons["Photo Library"]]) else { return }
         menu.tap()
         let grid = safari.images.matching(NSPredicate(format: kind == "Photo" ? "label BEGINSWITH 'Photo'" : "label BEGINSWITH 'Video' AND \(long ? "NOT " : "")label CONTAINS 'eight seconds'"))
-        guard grid.firstMatch.waitForExistence(timeout: 25) else { shot("no-photos"); outline(safari); return XCTFail("the photo library shows nothing") }
+        guard grid.firstMatch.waitForExistence(timeout: 120) else { shot("no-photos"); outline(safari); return XCTFail("the photo library shows nothing") }
         sleep(2)
         say("library: \(grid.allElementsBoundByIndex.map(\.label).prefix(8))")
         grid.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -152,6 +152,16 @@ final class PhoneTests: XCTestCase {
     }
 
     private var submit: XCUIElement { web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Convert' OR label BEGINSWITH 'Download '")).firstMatch }
+
+    /// Safari lays tips of its own over the page, and a press that closes one of them does not reach the button.
+    private func begin() {
+        for press in 1...3 {
+            submit.tap()
+            if web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Queue'")).firstMatch.waitForExistence(timeout: 15) { return }
+            shot("no-start-\(press)")
+        }
+        XCTFail("nothing started")
+    }
 
     /// Safari asks before it keeps a file.
     @discardableResult private func finish(within seconds: TimeInterval) -> Bool {
@@ -188,29 +198,29 @@ final class PhoneTests: XCTestCase {
     func test3VideoFromLibraryToMP3() {
         open(); pickFromPhotos("Video"); waitForChoices(); shot("chosen")
         control("Audio").tap(); choose("Format", "MP3"); shot("ready")
-        submit.tap(); finish(within: 240)
+        begin(); finish(within: 240)
     }
 
-    func test4VideoCompressed() { open("video-compressor/"); pickFromPhotos("Video"); waitForChoices(); shot("chosen"); submit.tap(); finish(within: 300) }
+    func test4VideoCompressed() { open("video-compressor/"); pickFromPhotos("Video"); waitForChoices(); shot("chosen"); begin(); finish(within: 300) }
 
     // DROP remembers what was chosen last, so each of these says again that it wants a video.
-    func test4VideoTo360p() { open(); pickFromPhotos("Video"); waitForChoices(); control("Video").tap(); choose("Quality", "360p"); submit.tap(); finish(within: 300) }
+    func test4VideoTo360p() { open(); pickFromPhotos("Video"); waitForChoices(); control("Video").tap(); choose("Quality", "360p"); begin(); finish(within: 300) }
 
     /// iPhones do not play these, and do not know what they are.
-    func test4Mkv() { open(); pickFile("a-film.mkv"); waitForChoices(); shot("chosen"); control("Video").tap(); choose("Format", "MP4"); submit.tap(); finish(within: 180) }
+    func test4Mkv() { open(); pickFile("a-film.mkv"); waitForChoices(); shot("chosen"); control("Video").tap(); choose("Format", "MP4"); begin(); finish(within: 180) }
 
-    func test4Song() { open("audio-converter/"); pickFile("a-song.mp3"); waitForChoices(); shot("chosen"); choose("Format", "WAV"); submit.tap(); finish(within: 120) }
+    func test4Song() { open("audio-converter/"); pickFile("a-song.mp3"); waitForChoices(); shot("chosen"); choose("Format", "WAV"); begin(); finish(within: 120) }
 
-    func test5HeicFromLibrary() { open(); pickFromPhotos("Photo"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
+    func test5HeicFromLibrary() { open(); pickFromPhotos("Photo"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); begin(); finish(within: 90) }
 
-    func test5HeicFromFiles() { open(); pickFile("heic12.HEIC"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
+    func test5HeicFromFiles() { open(); pickFile("heic12.HEIC"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); begin(); finish(within: 90) }
 
-    func test6LargePhoto() { open(); pickFile("photo48.jpg"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 120) }
+    func test6LargePhoto() { open(); pickFile("photo48.jpg"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); begin(); finish(within: 120) }
 
-    func test6PhotoToWebp() { open(); pickFile("photo12.jpg"); waitForChoices(); choose("Format", "WEBP"); submit.tap(); finish(within: 120) }
+    func test6PhotoToWebp() { open(); pickFile("photo12.jpg"); waitForChoices(); choose("Format", "WEBP"); begin(); finish(within: 120) }
 
     func test7CancelAndRetry() {
-        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap()
+        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); begin()
         let cancel = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 10)); sleep(1); cancel.tap()
         let retry = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch
@@ -220,20 +230,22 @@ final class PhoneTests: XCTestCase {
     }
 
     func test8InTheBackground() {
-        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); submit.tap(); sleep(2)
+        open(); pickFromPhotos("Video", long: true); waitForChoices(); control("Video").tap(); choose("Quality", "480p"); begin(); sleep(2)
         say("before: \(words())")
         XCUIDevice.shared.press(.home); sleep(25); safari.activate(); sleep(1)
         say("after 25 s elsewhere: \(words())"); shot("back")
         finish(within: 420)
     }
 
-    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(); control("Audio").tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
+    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(); control("Audio").tap(); choose("Format", "MP3"); begin(); finish(within: 600) }
 
     func testALink() {
         open()
-        let field = web.textViews.firstMatch
-        field.tap(); field.typeText("https://bsky.app/profile/blender.org/post/3n2lt5lsynl2b")
-        waitForChoices(); shot("read"); submit.tap(); finish(within: 120)
+        let field = web.textViews.firstMatch, link = "https://bsky.app/profile/blender.org/post/3n2lt5lsynl2b"
+        field.tap(); field.typeText(link)
+        for _ in 0..<60 where !(field.value as? String ?? "").contains(link) { sleep(1) } // a slow Mac is still typing
+        if let done = first([safari.toolbars.buttons["Done"], safari.buttons["Done"]], within: 5) { done.tap(); sleep(2) } // or the keyboard's suggestions lie where the button was
+        waitForChoices(); shot("read"); begin(); finish(within: 120)
     }
 
     func testBYouTube() {

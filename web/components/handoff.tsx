@@ -33,7 +33,7 @@ export function LinkHandoff({ links, site, reason, onRead }: { links: string[]; 
   return (
     <div className="animate-enter rounded-[10px] border border-line bg-field p-4">
       <p className="font-medium">{site ? `${site} links need the DROP app` : "This link needs the DROP app"}</p>
-      <p className="pt-1 text-sm text-muted">{reason ?? "This site does not let web pages fetch its media."} {site === "TikTok" ? "The free app for your computer can, unless your network blocks TikTok." : site ? "The free app for your computer can." : "The free app for your computer knows more sites."}</p>
+      <p className="pt-1 text-sm text-muted">{reason ?? "This site does not let web pages fetch its media."} {site === "TikTok" ? "The free app for your computer can save its videos, unless your network blocks TikTok." : site ? "The free app for your computer can." : "The free app for your computer knows more sites."}</p>
       <div className="flex flex-wrap gap-2 pt-4">
         <a href={RELEASE} className="flex h-11 items-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover max-sm:w-full max-sm:justify-center sm:h-10">
           Get DROP for Windows<ArrowRight size={16} strokeWidth={2.25} aria-hidden />
