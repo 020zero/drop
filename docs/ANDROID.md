@@ -23,6 +23,8 @@ A website cannot read YouTube, Instagram, Facebook or Pinterest links, because t
 3. FFmpeg joins or converts what was downloaded.
 4. The service copies the result into the Downloads folder. It has a notification with the progress and a Cancel button, so this also works while another app is in front.
 
+YouTube and others offer more than 1080p only as AV1 or VP9, which many phones cannot play in that size. For such a video the app starts with the largest size in H.264, called "Best for phones". The larger ones stay in the list.
+
 YouTube hands out its addresses in a form that only its own script can read. yt-dlp needs a script engine for that. The app uses the phone's web engine, in a page without network, and falls back to QuickJS.
 
 ## Staying current
