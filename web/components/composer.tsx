@@ -60,6 +60,9 @@ function ModeButtons({ mode, blocked, onChange }: { mode: Mode | null; blocked: 
   );
 }
 
+/** Loads what reads files while the reader is still looking for one. */
+const warmUp = () => void engine.ready?.().catch(() => undefined);
+
 /** Pages about trimming, compressing or frames show their setting at once. */
 const opensOptions = (preset: Partial<Draft>) => preset.preciseTrim !== undefined || (preset.compression ?? "off") !== "off" || preset.width !== undefined;
 
@@ -227,7 +230,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     };
     let depth = 0;
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
-    const enter = (event: DragEvent) => { if (hasFiles(event)) { depth += 1; setDragging(true); } };
+    const enter = (event: DragEvent) => { if (hasFiles(event)) { if (!depth) warmUp(); depth += 1; setDragging(true); } };
     const leave = (event: DragEvent) => { if (hasFiles(event) && --depth <= 0) { depth = 0; setDragging(false); } };
     const over = (event: DragEvent) => { if (hasFiles(event)) event.preventDefault(); };
     const drop = (event: DragEvent) => {
@@ -356,9 +359,9 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
             inputMode="url" enterKeyHint="go"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); } }}
             aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
-            className="min-h-10 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
+            className="field-sizing-content min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
           {WEB && !text && !media && (
-            <button type="button" onClick={() => filePicker.current?.click()} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
+            <button type="button" onClick={() => { warmUp(); filePicker.current?.click(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
               Choose files
             </button>
           )}

@@ -14,8 +14,8 @@
   --color-error: #ff6467;
   --color-success: #4ade80;
 
-  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Space Grotesk Arial", "Space Grotesk Roboto", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter Arial", "Inter Roboto", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", monospace;
 
   --animate-drop: drop 480ms cubic-bezier(0.3, 0, 0.2, 1);
@@ -44,6 +44,15 @@
     to { transform: translateX(400%); }
   }
 }
+
+/*
+ * What is shown until a font has arrived, in the system's own font but as wide as the real one. Lines then break in the same places and nothing moves.
+ * The widths were measured with DROP's own texts. Arial is on Windows, Macs and iPhones, Roboto on Android.
+ */
+@font-face { font-family: "Inter Arial"; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 106.8%; ascent-override: 90.7%; descent-override: 22.6%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Roboto"; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 106%; ascent-override: 91.4%; descent-override: 22.8%; line-gap-override: 0%; }
+@font-face { font-family: "Space Grotesk Arial"; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 109%; ascent-override: 90.3%; descent-override: 26.8%; line-gap-override: 0%; }
+@font-face { font-family: "Space Grotesk Roboto"; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 108.1%; ascent-override: 91%; descent-override: 27%; line-gap-override: 0%; }
 
 @layer base {
   html {
