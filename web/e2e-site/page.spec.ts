@@ -122,19 +122,28 @@ test("Chrome on Android opens its newer picker, which leaves the camera alone an
   await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
   await convert(page);
   await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
-  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": expect.arrayContaining([".mkv", ".mp3", ".flac", ".opus"]), "audio/*": [], "audio/x-caf": [], "image/*": [] } }] }));
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": expect.arrayContaining([".mkv", ".mp3", ".flac", ".opus"]), "audio/*": [], "image/*": [] } }] }));
   expect(old).toBe(0);
   await context.close();
 });
 
-test("an iPhone may choose songs", async ({ page }) => {
-  // Safari there takes audio/* for videos and greys out every song that is not named in some other way.
-  for (const path of ["", "audio-converter/", "audio-trimmer/", "internet-archive-downloader/", "wikimedia-commons-downloader/"]) {
-    await page.goto(path);
-    const offered = (await page.locator("input[type=file]").getAttribute("accept"))!.split(",");
-    for (const ending of [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", "audio/x-caf"]) expect(offered, `${path} ${ending}`).toContain(ending);
-  }
-});
+for (const [name, system] of [["an iPhone", "iPhone; CPU iPhone OS 18_7 like Mac OS X"], ["a Mac", "Macintosh; Intel Mac OS X 10_15_7"]]) {
+  test(`${name} ${name === "a Mac" ? "is told which files fit" : "may choose any file, because it greys out what it does not know"}`, async ({ browser }) => {
+    const context = await browser.newContext({ userAgent: `Mozilla/5.0 (${system}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15` });
+    const page = await context.newPage();
+    for (const [path, asked] of [["image-converter/", "image/*"], ["mov-to-mp4/", ".mov"], ["audio-converter/", ".opus"], ["", ".mkv"]]) {
+      await page.goto(path);
+      const opened = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Choose files" }).click();
+      const list = await opened;
+      const accept = await page.locator("input[type=file]").getAttribute("accept");
+      if (name === "an iPhone" && path !== "image-converter/") expect(accept, path).toBeNull(); else expect(accept!.split(","), path).toContain(asked);
+      if (!path) await list.setFiles(file("clip.mkv"));
+    }
+    await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
+    await context.close();
+  });
+}
 
 test("a conversion can be cancelled, repeated and deleted", async ({ page }) => {
   await page.goto("video-converter/");

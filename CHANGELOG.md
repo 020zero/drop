@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Facebook videos are saved as H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
 - A shared Facebook link that only opens for signed-in accounts now says so.
 - Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
-- Website: iPhones greyed out songs in their list of files, so sound could not be converted there. Songs can be chosen now.
+- Website: iPhones greyed out songs, MKV videos and some other files in their list, so those could not be converted there. They can be chosen now.
 - Website: the text in the field fits on narrow phones.
 - Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
 - Website: Chrome on phones with little memory opens very large photos smaller. DROP now says so.
