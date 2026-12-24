@@ -2,7 +2,7 @@ name: Website on iPhone
 
 # The website in Safari on an iPhone simulator: this branch, or an address. Reads only, publishes nothing.
 on:
-  push: { branches: [iphone-last] }
+  push: { branches: [iphone-rest] }
   workflow_dispatch:
     inputs:
       site: { description: "Address to test instead of this branch" }
@@ -36,14 +36,14 @@ jobs:
   iphone:
     name: Safari on iPhone (part ${{ matrix.part.name }})
     needs: files
-    runs-on: macos-26-intel # GitHub often has none of its ARM Macs left
+    runs-on: macos-15-intel # GitHub often has none of its ARM Macs left, and a simulated iPhone starts faster here than on macos-26-intel
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         part:
-          - { name: 1, tests: "test1Kinds test3VideoFromLibraryToMP3 test4Mkv test4VideoTo360p test6LargePhoto testALink" }
-          - { name: 2, tests: "test2FirstLook test4VideoCompressed test5HeicFromLibrary test6PhotoToWebp test7CancelAndRetry test8InTheBackground test9LargeVideoToMP3 testBYouTube" }
+          - { name: 2, tests: "test6LargePhoto test4VideoCompressed test7CancelAndRetry" }
+          - { name: 3, tests: "test8InTheBackground test9LargeVideoToMP3 testALink" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

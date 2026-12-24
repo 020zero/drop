@@ -66,7 +66,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.build.outputs.browsers) }}
-    runs-on: ${{ matrix.browser == 'webkit' && 'macos-26-intel' || 'ubuntu-latest' }} # GitHub often has none of its ARM Macs left
+    runs-on: ${{ matrix.browser == 'webkit' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,13 +78,7 @@ jobs:
         with: { name: github-pages, path: . }
       - run: mkdir web/out-web && tar -xf artifact.tar -C web/out-web
       - name: FFmpeg, to make the test files and inspect the results
-        run: |
-          if [ "$RUNNER_OS" != macOS ]; then sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; exit; fi
-          # Homebrew has no finished FFmpeg for Intel Macs any more, conda-forge has.
-          curl -fsSL -o micromamba https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
-          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  micromamba" | shasum -a 256 -c
-          chmod +x micromamba && ./micromamba create -y -q -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/ffmpeg" -c conda-forge ffmpeg
-          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+        run: if [ "$RUNNER_OS" = macOS ]; then brew install --quiet ffmpeg; else sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; fi
       - run: npm ci --no-audit --no-fund
         working-directory: web
       - run: npx playwright install --with-deps ${{ matrix.browser }}
