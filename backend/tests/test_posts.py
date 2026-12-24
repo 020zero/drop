@@ -181,12 +181,22 @@ def test_titles_and_login_pages():
     assert platforms.site_name("TwitterBroadcast", "x.com") == "X"
 
 
-def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch):
-    from test_outputs import make_worker
+@pytest.mark.parametrize("link", ["https://www.facebook.com/share/r/15JaCNTNva/", "https://fb.watch/9WktuN9j-z/"])
+def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch, link):
+    from io import BytesIO
 
-    worker, link = make_worker(tmp_path), "https://www.facebook.com/share/r/15JaCNTNva/"
+    from test_outputs import make_worker
+    from yt_dlp.networking.common import Response
+    from yt_dlp.networking.exceptions import HTTPError
+
+    def answer(request):  # the one shows a login page, the other sends visitors to it in circles
+        if "fb.watch" in link:
+            raise HTTPError(Response(BytesIO(), f"https://www.fb.watch/login/?next={link}", {}, 302), redirect_loop=True)
+        return Response(BytesIO(), link, {})
     def nothing(url): raise ValueError(f"Unsupported URL: {url}")
-    monkeypatch.setattr(worker, "expand", lambda url: url)
+
+    worker = make_worker(tmp_path)
+    monkeypatch.setattr(worker.ydl, "urlopen", answer)
     monkeypatch.setattr(worker, "extract", nothing)
     monkeypatch.setattr(posts, "read", lambda web, url: None)
     monkeypatch.setattr(posts, "declared", lambda web, url: None)

@@ -233,6 +233,8 @@ class Worker:
         try:
             response = self.ydl.urlopen(Request(url, headers={"User-Agent": AGENT}))
         except Exception as exc:
+            if getattr(exc, "redirect_loop", False) and "/login" in exc.response.url:  # fb.watch does that on some networks
+                raise posts.LOGIN from exc
             print(f"short link not followed: {exc}", file=sys.stderr)
             return url
         final = posts.unwrap(response.url)
