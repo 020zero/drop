@@ -87,4 +87,5 @@ def main() -> None:
         print("programs:", ", ".join(f"{f.name} {f.stat().st_size / 1e6:.1f}" for f in sorted(lib.iterdir())))
 
 
-main()
+if __name__ == "__main__":  # the compiler starts helpers that load this file too
+    main()
