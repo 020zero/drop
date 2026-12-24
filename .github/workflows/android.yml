@@ -118,37 +118,43 @@ jobs:
         with: { name: "apk-${{ matrix.abi }}", path: "android/app/build/outputs/apk/debug/*.apk", retention-days: 14 }
 
   emulator:
-    name: Android API ${{ matrix.api }}, ${{ matrix.test }}
+    name: Android API ${{ matrix.api }}, ${{ matrix.test }} (${{ matrix.abi }})
     needs: app
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { include: [{ api: 34, test: links }, { api: 36, test: app }, { api: 34, test: app }, { api: 29, test: engine }] }
+      matrix:
+        include:
+          - { api: 34, test: links, abi: x86_64 }
+          - { api: 34, test: links, abi: arm64-v8a } # the package for real phones, translated by the emulator
+          - { api: 36, test: app, abi: x86_64 }
+          - { api: 34, test: app, abi: x86_64 }
+          - { api: 29, test: engine, abi: x86_64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: apk-x86_64, path: apk }
+        with: { name: "apk-${{ matrix.abi }}", path: apk }
       - name: Tools
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          sudo timeout 240 apt-get update -qq && sudo timeout 240 apt-get install -y --no-install-recommends ffmpeg >/dev/null
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start an Android phone
         run: bash web/phone/emulator.sh ${{ matrix.api }} google_apis
       - name: Install and use the app
         run: |
-          adb install apk/*.apk
+          adb install --abi ${{ matrix.abi }} apk/*.apk
           adb shell dumpsys package com.google.android.webview | grep versionName | head -1
           node android/test/${{ matrix.test }}.mjs results
       - name: YouTube's script
-        if: always() && matrix.test == 'links'
+        if: always() && matrix.test == 'links' && matrix.abi == 'x86_64'
         run: bash android/test/scripts.sh
       - name: Logs
         if: always()
         run: adb logcat -d -s drop:V AndroidRuntime:E chromium:W ActivityManager:W | tail -150
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "results-${{ matrix.api }}-${{ matrix.test }}", path: "results/*.png", retention-days: 14 }
+        with: { name: "results-${{ matrix.api }}-${{ matrix.test }}-${{ matrix.abi }}", path: "results/*.png", retention-days: 14 }

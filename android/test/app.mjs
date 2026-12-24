@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { APP, adb, choose, close, inspect, nodes, pasted, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
 
 const only = (process.argv[3] ?? "").toLowerCase();
-const FILM = "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4"; // ten minutes, 64 MB
+const FILM = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"; // ten minutes, 62 MB
 const SMALL = "https://archive.org/details/testmp3testfile";
 const row = (page) => page.locator("li", { has: page.getByRole("button", { name: /^(Cancel|Retry|Delete) / }) }).first();
 const text = async (page) => (await row(page).innerText()).replace(/\s+/g, " ").slice(0, 120);
@@ -82,6 +82,7 @@ const CASES = {
 
 let bad = 0;
 if (only) page = await start();
+adb("logcat", "-c", "-b", "events");
 for (const [name, work] of Object.entries(CASES)) {
   if (!name.toLowerCase().includes(only)) continue;
   try { console.log(`OK  ${name} | ${await work()}`); } catch (problem) {
@@ -91,5 +92,7 @@ for (const [name, work] of Object.entries(CASES)) {
     shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`);
   }
 }
+const stuck = adb("logcat", "-d", "-b", "events").split("\n").filter((line) => line.includes("am_anr") && line.includes(APP));
+if (stuck.length) { bad += 1; console.log(`NO  Android said that DROP does not respond: ${stuck[0].slice(0, 300)}`); }
 await close();
 process.exit(bad ? 1 : 0);

@@ -60,9 +60,11 @@ class MainActivity : Activity() {
         setContentView(frame)
         shared = linkIn(intent)
         CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict")
-        Engine.start(this) { problem -> if (problem == null) web.loadUrl(Engine.address + "/") else say(problem) }
+        // Phones get a new web engine several times a year. One without updates could not show the interface.
         val version = WebView.getCurrentWebViewPackage()
-        if ((version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) < 111) {
+        val old = (version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) < 111
+        Engine.start(this) { problem -> if (problem != null) say(problem) else if (!old) web.loadUrl(Engine.address + "/") }
+        if (old) {
             say(getString(R.string.old_web))
             cover.setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${version?.packageName ?: "com.google.android.webview"}"))) } }
         } else cover.postDelayed({ if (Engine.unpacking) say(getString(R.string.first_start)) }, 1200)
