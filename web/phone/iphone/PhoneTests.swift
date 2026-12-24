@@ -1,0 +1,174 @@
+import XCTest
+
+/// Uses the website in Safari on an iPhone, with the pickers and questions that iOS itself shows.
+final class PhoneTests: XCTestCase {
+    private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    private var web: XCUIElement { safari.webViews.firstMatch }
+    private let site = ProcessInfo.processInfo.environment["SITE"] ?? "https://020zero.github.io/drop/"
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func say(_ text: String) { print("SAY \(name.split(separator: " ").last ?? "") \(text)") }
+
+    private func shot(_ title: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "\(name.split(separator: " ").last?.dropLast() ?? "")-\(title)"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    /// What is on screen, for finding out why something is missing.
+    private func outline(_ element: XCUIElement, _ most: Int = 6000) {
+        for line in element.debugDescription.split(separator: "\n").filter({ $0.contains("label:") || $0.contains("identifier:") || $0.contains("Button") }).map({ $0.trimmingCharacters(in: .whitespaces) }).joined(separator: "\n").prefix(most).split(separator: "\n") { print("   . \(line)") }
+    }
+
+    private func open(_ path: String = "") {
+        XCUIDevice.shared.system.open(URL(string: site + path)!)
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 90))
+        if !web.buttons["Choose files"].waitForExistence(timeout: 90) { shot("not-open"); outline(safari); XCTFail("the page did not open") }
+        sleep(1)
+    }
+
+    private func first(_ elements: [XCUIElement], within seconds: TimeInterval) -> XCUIElement? {
+        let until = Date().addingTimeInterval(seconds)
+        repeat {
+            if let found = elements.first(where: { $0.exists && $0.isHittable }) { return found }
+            usleep(300_000)
+        } while Date() < until
+        return nil
+    }
+
+    private func pickFile(_ file: String) {
+        web.buttons["Choose files"].tap()
+        guard let menu = first([safari.buttons["Choose Files"], safari.buttons["Choose File"], safari.buttons["Browse"]], within: 10) else { shot("no-menu"); outline(safari); return XCTFail("no menu for choosing files") }
+        shot("menu")
+        menu.tap()
+        let bare = String(file.split(separator: ".").first!)
+        let wanted = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", bare, bare)
+        for _ in 0..<8 {
+            if let hit = first([safari.cells.matching(wanted).firstMatch, safari.staticTexts.matching(wanted).firstMatch], within: 3) { hit.tap(); break }
+            if let next = first([safari.cells["On My iPhone"], safari.staticTexts["On My iPhone"], safari.tabBars.buttons["Browse"], safari.buttons["Browse"]], within: 2) { next.tap() }
+        }
+        shot("file-picked")
+        if let done = first([safari.buttons["Open"], safari.buttons["Done"], safari.buttons["Add"]], within: 3) { done.tap() }
+    }
+
+    /// kind is "Video" or "Photo", as iOS describes what is in the library.
+    private func pickFromPhotos(_ kind: String, _ index: Int = 0) {
+        web.buttons["Choose files"].tap()
+        guard let menu = first([safari.buttons["Photo Library"]], within: 10) else { shot("no-menu"); outline(safari); return XCTFail("no menu for choosing photos") }
+        menu.tap()
+        let grid = safari.images.matching(NSPredicate(format: "label BEGINSWITH %@", kind))
+        guard grid.firstMatch.waitForExistence(timeout: 25) else { shot("no-photos"); outline(safari); return XCTFail("the photo library shows nothing") }
+        say("library: \(grid.allElementsBoundByIndex.map(\.label).prefix(8))")
+        grid.element(boundBy: min(index, grid.count - 1)).tap()
+        shot("photo-picked")
+        if let done = first([safari.buttons["Add"], safari.buttons["Done"], safari.navigationBars.buttons["Add"]], within: 4) { done.tap() }
+    }
+
+    private func waitForChoices(_ seconds: TimeInterval = 90) {
+        let start = Date()
+        if !web.buttons["Video"].waitForExistence(timeout: seconds) { shot("not-read"); say("page: \(words())"); XCTFail("the file was not read") }
+        say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
+    }
+
+    private func words() -> String { web.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).filter { !$0.isEmpty }.joined(separator: " | ").prefix(500).description }
+
+    private func choose(_ label: String, _ value: String) {
+        let box = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", label, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.comboBox.rawValue, XCUIElement.ElementType.popUpButton.rawValue)).firstMatch
+        guard box.waitForExistence(timeout: 5) else { outline(web); return XCTFail("no choice of \(label)") }
+        box.tap()
+        let option = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", value)).firstMatch
+        guard option.waitForExistence(timeout: 5) else { shot("no-option"); outline(web); return XCTFail("no \(value)") }
+        usleep(400_000)
+        option.tap()
+        usleep(400_000)
+    }
+
+    private var submit: XCUIElement { web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Convert' OR label BEGINSWITH 'Download '")).firstMatch }
+
+    /// Safari asks before it keeps a file.
+    @discardableResult private func finish(within seconds: TimeInterval) -> Bool {
+        let start = Date()
+        let ask = safari.buttons["Download"]
+        while Date().timeIntervalSince(start) < seconds {
+            if ask.exists && ask.isHittable {
+                say(String(format: "Safari asks after %.1f s: %@", Date().timeIntervalSince(start), safari.staticTexts.matching(NSPredicate(format: "label CONTAINS 'download'")).allElementsBoundByIndex.map(\.label).description))
+                shot("asks")
+                ask.tap()
+                sleep(4)
+                shot("saved")
+                return true
+            }
+            if web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch.exists { shot("failed"); XCTFail("the row says: \(words())"); return false }
+            usleep(400_000)
+        }
+        shot("nothing")
+        say("page: \(words())")
+        outline(safari, 2500)
+        XCTFail("Safari did not ask to save anything within \(Int(seconds)) s")
+        return false
+    }
+
+    func test1Facts() {
+        XCUIDevice.shared.system.open(URL(string: "http://localhost:8140/facts.html")!)
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 90))
+        _ = web.staticTexts["done"].waitForExistence(timeout: 60)
+        say(web.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "))
+    }
+
+    func test2FirstLook() { open(); shot("start"); outline(web, 3000) }
+
+    func test3VideoFromLibraryToMP3() {
+        open(); pickFromPhotos("Video"); waitForChoices(); shot("chosen")
+        web.buttons["Audio"].tap()
+        choose("Format", "MP3")
+        shot("ready")
+        submit.tap(); finish(within: 240)
+    }
+
+    func test4VideoCompressed() { open("compress-video/"); pickFile("phone.mp4"); waitForChoices(); shot("chosen"); submit.tap(); finish(within: 300) }
+
+    func test4VideoTo360p() { open(); pickFile("phone.mp4"); waitForChoices(); choose("Quality", "360p"); submit.tap(); finish(within: 300) }
+
+    func test5HeicFromLibrary() { open(); pickFromPhotos("Photo"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
+
+    func test5HeicFromFiles() { open(); pickFile("heic12.HEIC"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 90) }
+
+    func test6LargePhoto() { open(); pickFile("photo48.jpg"); waitForChoices(); shot("chosen"); choose("Format", "JPG"); submit.tap(); finish(within: 120) }
+
+    func test6PhotoToWebp() { open(); pickFile("photo12.jpg"); waitForChoices(); choose("Format", "WEBP"); submit.tap(); finish(within: 120) }
+
+    func test7CancelAndRetry() {
+        open(); pickFile("phone.mp4"); waitForChoices(); choose("Quality", "480p"); submit.tap()
+        let cancel = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10)); sleep(1); cancel.tap()
+        let retry = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 10)); say("cancelled: \(words())"); sleep(2)
+        XCTAssertFalse(safari.buttons["Download"].exists, "a cancelled conversion was saved")
+        retry.tap(); finish(within: 300)
+    }
+
+    func test8InTheBackground() {
+        open(); pickFile("long.mp4"); waitForChoices(); choose("Quality", "480p"); submit.tap(); sleep(4)
+        say("before: \(words())")
+        XCUIDevice.shared.press(.home); sleep(25); safari.activate(); sleep(1)
+        say("after 25 s elsewhere: \(words())"); shot("back")
+        finish(within: 420)
+    }
+
+    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(180); web.buttons["Audio"].tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
+
+    func testALink() {
+        open()
+        let field = web.textViews.firstMatch
+        field.tap(); field.typeText("https://bsky.app/profile/blender.org/post/3n2lt5lsynl2b")
+        waitForChoices(); shot("read"); submit.tap(); finish(within: 120)
+    }
+
+    func testBYouTube() {
+        open()
+        let field = web.textViews.firstMatch
+        field.tap(); field.typeText("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); sleep(3); shot("youtube"); say("page: \(words())")
+    }
+}

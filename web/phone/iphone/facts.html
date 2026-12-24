@@ -1,0 +1,11 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>Facts</title><p id="out">…</p>
+<script type="module">
+const out = { agent: navigator.userAgent, width: innerWidth, videoEncoder: typeof VideoEncoder, audioEncoder: typeof AudioEncoder, disk: Boolean(navigator.storage?.getDirectory), wake: "wakeLock" in navigator, share: "share" in navigator };
+const write = { h264: "avc1.640028", hevc: "hvc1.1.6.L93.B0", vp9: "vp09.00.10.08", av1: "av01.0.04M.08" };
+for (const [name, codec] of Object.entries(write)) out[name] = `${await VideoEncoder?.isConfigSupported({ codec, width: 1280, height: 720, bitrate: 3e6, framerate: 30 }).then((r) => r.supported, () => false) ? "writes" : "-"}/${await VideoDecoder?.isConfigSupported({ codec }).then((r) => r.supported, () => false) ? "reads" : "-"}`;
+if (typeof AudioEncoder !== "undefined") for (const [name, codec] of Object.entries({ aac: "mp4a.40.2", opus: "opus" })) out[name] = await AudioEncoder.isConfigSupported({ codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 128e3 }).then((r) => (r.supported ? "writes" : "-"), () => "-");
+// How large may a picture be?
+for (const [w, h] of [[4096, 4096], [4032, 3024], [5712, 4284], [8064, 6048], [12000, 9000]]) { try { const c = new OffscreenCanvas(w, h), x = c.getContext("2d"); x.fillStyle = "#f00"; x.fillRect(0, 0, w, h); const d = x.getImageData(w - 1, h - 1, 1, 1).data; const blob = await c.convertToBlob({ type: "image/jpeg" }).catch((e) => String(e)); out[`${w}x${h}`] = `${d[0]} ${blob.size ?? blob}`; } catch (e) { out[`${w}x${h}`] = String(e); } }
+document.querySelector("#out").textContent = JSON.stringify(out);
+document.body.insertAdjacentHTML("beforeend", "<p>done</p>");
+</script>

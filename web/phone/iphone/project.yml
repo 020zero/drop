@@ -1,0 +1,13 @@
+name: Phone
+options: { bundleIdPrefix: io.github.zero020 }
+targets:
+  PhoneTests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [PhoneTests.swift]
+    settings: { GENERATE_INFOPLIST_FILE: true, SWIFT_VERSION: "5.0", PRODUCT_BUNDLE_IDENTIFIER: io.github.zero020.phonetests }
+schemes:
+  Phone:
+    build: { targets: { PhoneTests: [test] } }
+    test: { targets: [PhoneTests], gatherCoverageData: false }
