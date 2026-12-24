@@ -1,6 +1,7 @@
 /* Keeps the website usable without internet. VERSION and FILES are filled in by site/build.mjs. */
 const VERSION = "@VERSION@";
 const FILES = ["@FILES@"];
+if (location.search === "?aac") FILES.push("@AAC@"); // components/offline.tsx asks for it where the browser has no encoder of its own
 const CACHE = `drop-${VERSION}`;
 const ENGINE = "@ENGINE@"; // 32 MB, only kept once a file needed it
 

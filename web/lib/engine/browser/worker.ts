@@ -1,11 +1,11 @@
-import type { Codec, Entry, Media } from "../../types";
+import type { Codec, Entry, JobOptions, Media } from "../../types";
 import { choose } from "./choose";
 import { convert, frameAt, peek, readMedia, videoCodecs } from "./codecs";
 import { audioArgs, bridgeArgs, gifArgs, missing, videoArgs, withFfmpeg } from "./ffmpeg";
 import { find, SHORT, type Found, type Item } from "./links";
 import { download, Failed, get, headOf, sniff, whole } from "./net";
 import { gifTiming, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
-import { factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
+import { belowTarget, factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
 import { zip } from "./zip";
 
 /*
@@ -208,52 +208,58 @@ async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
   const onProgress = (part: number) => { if (performance.now() - began > 80) report({ phase: "converting", percent: Math.min(99.9, part * 100) }); };
   const base = safeName(ask.name);
   const warnings: string[] = [];
-  let result: { blob: Blob; ext: string } | null = null;
+  let native = facts.reader === "codecs"; // until the browser's own codecs fail on this file
 
-  if (facts.reader === "codecs") {
-    const goal = options.compression === "target" ? options.target_mb! * 1024 * 1024 : null;
-    let share = 1;
-    try {
-      result = await convert(file, facts, options, scratch, onProgress, about);
-      // Encoders only aim for a bitrate. When a target was missed, aim lower.
-      for (let again = 0; goal && result.blob.size > goal && again < 2; again++) {
-        share *= (goal / result.blob.size) * 0.95;
-        targetRates(options.target_mb! * share, lengthOf(options, facts.duration), Boolean(facts.acodec)); // refuses what cannot work
-        result = await convert(file, facts, { ...options, target_mb: options.target_mb! * share }, scratch, onProgress, about);
+  const produce = async (how: JobOptions): Promise<{ blob: Blob; ext: string }> => {
+    if (native) {
+      try {
+        return await convert(file, facts, how, scratch, onProgress, about);
+      } catch (error) {
+        if (error instanceof Refused) throw error;
+        if (NO_SPACE.test(String(error))) throw new Refused("There is not enough free space in this browser for the result. Remove finished files, then try again.");
+        native = false; // FFmpeg can still do it
       }
-      if (goal && result.blob.size > goal) warnings.push("The encoder of this browser could not get below the target size.");
-    } catch (error) {
-      if (error instanceof Refused) throw error;
-      if (NO_SPACE.test(String(error))) throw new Refused("There is not enough free space in this browser for the result. Remove finished files, then try again.");
-      result = null; // FFmpeg can still do it
     }
+    if (how.mode === "video" && how.container !== "gif") {
+      const plan = planVideo(facts, how);
+      if (!plan.copyVideo && plan.codec !== "h264") {
+        const bridge = await withFfmpeg(file, report, (run) => run(bridgeArgs(facts, how), "/bridge.mkv", (part) => onProgress(part / 2))!);
+        const copy = new File([bridge], file.name);
+        const seen = await readMedia(copy);
+        if (seen) return convert(copy, { ...seen.facts, videoRate: facts.videoRate }, { ...how, trim_start: null, trim_end: null }, scratch, (part) => onProgress(0.5 + part / 2), about);
+      }
+    }
+    return withFfmpeg(file, report, async (run, log, core) => {
+      if (how.container === "gif") {
+        const { palette, paint } = gifArgs(facts, how);
+        if (palette) core.FS.writeFile("/palette.png", new Uint8Array(await run(palette, "/colours.png")!.arrayBuffer()));
+        return { blob: run(paint, "/out.gif", onProgress)!, ext: "gif" };
+      }
+      if (about) run(["-i", "/in/source"]);
+      const known = missing(about, about ? log() : "");
+      const cover = how.mode === "audio" && how.embed_cover !== false && ["mp3", "m4a", "flac"].includes(how.container) && !facts.cover ? about?.cover : null;
+      if (cover) core.FS.writeFile("/cover.jpg", new Uint8Array(await cover.arrayBuffer()));
+      const { args, ext } = how.mode === "audio" ? audioArgs(facts, how, known, cover ? (COVER.test(cover.type) ? "copy" : "encode") : null) : { args: videoArgs(facts, how, known), ext: how.container };
+      return { blob: run(args, `/out.${ext}`, onProgress)!, ext };
+    });
+  };
+
+  const goal = options.mode === "video" && options.container !== "gif" && options.compression === "target" ? options.target_mb! * 1024 * 1024 : null;
+  let used = options;
+  let result = await produce(used);
+  // Encoders only aim for a bitrate. When a target was missed, aim lower.
+  for (let share = 1, again = 0; goal && result.blob.size > goal && again < 2; again++) {
+    share *= (goal / result.blob.size) * 0.95;
+    used = { ...options, target_mb: options.target_mb! * share };
+    targetRates(used.target_mb!, lengthOf(options, facts.duration), Boolean(facts.acodec)); // refuses what cannot work
+    result = await produce(used);
   }
-  if (!result && options.mode === "video" && options.container !== "gif") {
-    const plan = planVideo(facts, options);
-    if (!plan.copyVideo && plan.codec !== "h264") {
-      const bridge = await withFfmpeg(file, report, (run) => run(bridgeArgs(facts, options), "/bridge.mkv", (part) => onProgress(part / 2))!);
-      const copy = new File([bridge], file.name);
-      const seen = await readMedia(copy);
-      if (seen) result = await convert(copy, { ...seen.facts, videoRate: null }, { ...options, trim_start: null, trim_end: null }, scratch, (part) => onProgress(0.5 + part / 2), about);
-    }
-  }
-  result ??= await withFfmpeg(file, report, async (run, log, core) => {
-    if (options.container === "gif") {
-      const { palette, paint } = gifArgs(facts, options);
-      if (palette) core.FS.writeFile("/palette.png", new Uint8Array(await run(palette, "/colours.png")!.arrayBuffer()));
-      return { blob: run(paint, "/out.gif", onProgress)!, ext: "gif" };
-    }
-    if (about) run(["-i", "/in/source"]);
-    const known = missing(about, about ? log() : "");
-    const cover = options.mode === "audio" && options.embed_cover !== false && ["mp3", "m4a", "flac"].includes(options.container) && !facts.cover ? about?.cover : null;
-    if (cover) core.FS.writeFile("/cover.jpg", new Uint8Array(await cover.arrayBuffer()));
-    const { args, ext } = options.mode === "audio" ? audioArgs(facts, options, known, cover ? (COVER.test(cover.type) ? "copy" : "encode") : null) : { args: videoArgs(facts, options, known), ext: options.container };
-    return { blob: run(args, `/out.${ext}`, onProgress)!, ext };
-  });
+  if (goal && result.blob.size > goal) warnings.push("The encoder of this browser could not get below the target size.");
 
   report({ phase: "finishing", percent: null });
   if (options.mode === "video" && options.compression && options.compression !== "off" && options.compression !== "target" && result.blob.size >= file.size)
     warnings.push("This file was already small, so compressing did not make it smaller. Keep the original.");
+  if (options.mode === "video" && belowTarget(facts, used)) warnings.push(`This file was already below ${options.target_mb} MB, so it was not compressed.`);
   const name = `${base}.${result.ext}`;
   const files: Made["files"] = [{ name: name.toLowerCase() === file.name.toLowerCase() ? `${base} - converted.${result.ext}` : name, blob: result.blob, kind: "media" }];
   if (options.thumbnail) {

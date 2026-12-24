@@ -1,3 +1,4 @@
+import { USED } from "../../hosted";
 import { needsApp } from "../../sites";
 import type { Codec, Job, JobItem, JobOptions, Media } from "../../types";
 import { ApiError, type Engine, type Listener } from "../types";
@@ -54,6 +55,7 @@ export function browserEngine(): Engine {
   /** Sends one question to a worker and waits for its answer. */
   const ask = <T extends Answer["type"]>(worker: Worker, question: Ask, type: T, onProgress?: (progress: Progress) => void) =>
     new Promise<Extract<Answer, { type: T }>>((resolve, reject) => {
+      if (question.type !== "codecs") window.dispatchEvent(new Event(USED)); // that one only warms up
       worker.onmessage = ({ data }: MessageEvent<Answer>) => {
         if (data.type === "progress") onProgress?.(data.progress);
         else if (data.type === "error") reject(new ApiError(data.code ?? "browser", data.message));
@@ -240,7 +242,7 @@ export function browserEngine(): Engine {
     }
   }
 
-  // Kept warm between links, because a paste should be answered at once.
+  // Kept warm for the next link or file, because both should be answered at once.
   let spare: Worker | null = null;
   const quick = async <T extends Answer["type"]>(question: Ask, type: T, signal?: AbortSignal) => {
     const abort = new DOMException("Aborted", "AbortError");
@@ -275,7 +277,7 @@ export function browserEngine(): Engine {
       const turn = reading.then(async (): Promise<Media> => {
         const abort = new DOMException("Aborted", "AbortError");
         if (signal.aborted) throw abort;
-        reader ??= start();
+        if (!reader) { reader = spare ?? start(); spare = null; } // the spare one is already warm
         const worker = reader;
         const cancelled = new Promise<never>((_, reject) => signal.addEventListener("abort", () => { worker.terminate(); reader = null; reject(abort); }, { once: true }));
         onProgress(100);

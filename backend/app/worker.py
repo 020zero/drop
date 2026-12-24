@@ -874,6 +874,8 @@ class Worker:
             plan = media.plan_gif(main, opts, input_path=str(paths[0])) if opts["container"] == "gif" else \
                 media.plan_video(main, probed[-1], opts, inputs=[str(p) for p in paths], subtitles=embed, meta=meta,
                                     scale_to=opts.get("height") if local else None)
+            if opts["container"] != "gif" and plan.copies_all and media.below_target(main, probed[-1], opts):
+                self.warnings.append(f"This file was already below {opts['target_mb']:g} MB, so it was not compressed.")
             phase = "converting" if plan.reencodes_video else "finishing"
             short = min(main.width or 0, main.height or 0)
             shown = min(short, opts["height"]) if local and opts.get("height") else short

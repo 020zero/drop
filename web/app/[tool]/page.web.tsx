@@ -2,15 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Converter, Notes, ToolLinks } from "@/components/tool";
 import { AppData, pageMetadata } from "@/lib/seo";
-import { SOURCES, TOOLS } from "@/lib/tools";
-
-const ALL = [...TOOLS, ...SOURCES];
+import { PAGES } from "@/lib/tools";
 
 interface Props { params: Promise<{ tool: string }> }
 
 export const dynamicParams = false;
-export const generateStaticParams = () => ALL.map(({ slug }) => ({ tool: slug }));
-const find = async (props: Props) => { const { tool } = await props.params; return ALL.find(({ slug }) => slug === tool) ?? notFound(); };
+export const generateStaticParams = () => PAGES.map(({ slug }) => ({ tool: slug }));
+const find = async (props: Props) => { const { tool } = await props.params; return PAGES.find(({ slug }) => slug === tool) ?? notFound(); };
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const tool = await find(props);

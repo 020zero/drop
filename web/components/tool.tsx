@@ -11,7 +11,13 @@ import { QueueList } from "./queue-list";
 export function Converter(props: { preset?: Partial<Draft>; accept?: string; watch?: boolean }) {
   const queue = useRef<HTMLDivElement>(null);
   const reveal = () => setTimeout(() => queue.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 80);
-  return <><Composer {...props} onQueued={reveal} /><div ref={queue}><QueueList /></div></>;
+  return (
+    <>
+      <Composer {...props} onQueued={reveal} />
+      <noscript><p className="pt-2 text-center text-sm text-muted">DROP works inside this page, so it needs JavaScript.</p></noscript>
+      <div ref={queue}><QueueList /></div>
+    </>
+  );
 }
 
 export function ToolLinks({ current }: { current?: string }) {
@@ -26,6 +32,14 @@ export function ToolLinks({ current }: { current?: string }) {
   );
 }
 
+const LINK = "text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent";
+
+/** Turns [text](slug) into a link to that page. */
+const linked = (answer: string) => answer.split(/(\[[^\]]+\]\([^)]+\))/).map((part, i) => {
+  const [, text, slug] = /^\[(.+)\]\((.+)\)$/.exec(part) ?? [];
+  return slug ? <Link key={i} prefetch={false} className={LINK} href={`/${slug}`}>{text}</Link> : part;
+});
+
 export function Notes({ title, notes }: { title: string; notes: { question: string; answer: React.ReactNode }[] }) {
   return (
     <section aria-label={title} className="mx-auto max-w-[760px] pt-24">
@@ -33,7 +47,7 @@ export function Notes({ title, notes }: { title: string; notes: { question: stri
         {notes.map((note) => (
           <div key={note.question} className="grid gap-x-10 gap-y-1 border-b border-line py-5 sm:grid-cols-[240px_1fr]">
             <dt className="font-medium">{note.question}</dt>
-            <dd className="text-[15px] text-muted">{note.answer}</dd>
+            <dd className="text-[15px] text-muted">{typeof note.answer === "string" ? linked(note.answer) : note.answer}</dd>
           </div>
         ))}
       </dl>

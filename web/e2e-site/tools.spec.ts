@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { decodes, file, pixel, played, probe, shown } from "./fixtures";
+import { decodes, file, packets, pixel, played, probe, shown } from "./fixtures";
 
 /* Real files go through the published page with no server behind it, and what the browser saved is inspected with FFprobe. */
 
@@ -92,6 +92,28 @@ test("compressing to a size stays under it", async ({ page }) => {
   expect(statSync(path).size).toBeLessThanOrEqual(3 * 1024 * 1024);
   expect(statSync(path).size).toBeGreaterThan(1024 * 1024);
 });
+
+test("a target size never makes a video larger", async ({ page }) => {
+  await add(page, "video-compressor/", "clip.mp4");
+  await pick(page, "Compression", "Target size");
+  await page.getByLabel("Target size in megabytes").fill("25");
+  const { path } = await save(page);
+  expect(statSync(path).size).toBeLessThanOrEqual(statSync(file("clip.mp4")).size * 1.02);
+  await expect(page.getByText("This file was already below 25 MB, so it was not compressed.")).toBeVisible();
+});
+
+// Nothing in an AVI can move over as it is. The first one is below the target already and must not grow, the second needs more than one try to get there.
+for (const name of ["talk.avi", "short.avi"]) {
+  test(`a target size holds for old formats too: ${name}`, async ({ page }) => {
+    const limit = name === "short.avi" ? 1 : Math.ceil((statSync(file(name)).size / 1024 / 1024) * 100) / 100;
+    await add(page, "compress-video-to-size/", name);
+    await page.getByLabel("Target size in megabytes").fill(String(limit));
+    const { path } = await save(page);
+    expect(statSync(path).size).toBeLessThanOrEqual(limit * 1024 * 1024);
+    expect(stream(path, "video")).toMatchObject({ codec_name: "h264" });
+    await expect(page.locator("main li").getByText("not compressed")).toHaveCount(0);
+  });
+}
 
 test("a video is cut at the exact frame @every", async ({ page }) => {
   await add(page, "video-trimmer/", "colours.mp4");
@@ -264,3 +286,38 @@ test("an Ogg video keeps its picture", async ({ page }) => {
   expect(stream(path, "video")).toMatchObject({ codec_name: "h264", height: 360 });
   expect(stream(path, "audio")).toMatchObject({ codec_name: "aac" });
 });
+
+test("extract-audio copies the sound as it is", async ({ page }) => {
+  await add(page, "extract-audio/", "clip.mp4");
+  const { name, path } = await save(page);
+  expect(name).toBe("clip.m4a");
+  expect(packets(path, "a")).toBe(packets(file("clip.mp4"), "a"));
+  await add(page, "extract-audio/", "clip.webm");
+  expect((await save(page)).name).toBe("clip.opus");
+});
+
+test("mov-to-mp4 moves the picture over without loss", async ({ page }) => {
+  await add(page, "mov-to-mp4/", "clip.mov");
+  const { name, path } = await save(page);
+  expect(name).toBe("clip.mp4");
+  expect(packets(path, "v")).toBe(packets(file("clip.mov"), "v"));
+});
+
+test("compress-video-to-size starts with a size and keeps it", async ({ page }) => {
+  await add(page, "compress-video-to-size/", "noisy.mp4");
+  await expect(page.getByLabel("Target size in megabytes")).toHaveValue("25");
+  await page.getByLabel("Target size in megabytes").fill("5");
+  const { path } = await save(page);
+  expect(statSync(path).size).toBeLessThanOrEqual(5 * 1024 * 1024);
+  expect(statSync(path).size).toBeGreaterThan(3 * 1024 * 1024);
+});
+
+for (const [slug, source, codec] of [["webp-to-jpg", "photo.webp", "mjpeg"], ["png-to-jpg", "photo.png", "mjpeg"], ["jpg-to-png", "plain.jpg", "png"]]) {
+  test(`${slug} is set up for it`, async ({ page }) => {
+    test.skip(!existsSync(file(source)), "this FFmpeg cannot write the source");
+    await add(page, `${slug}/`, source);
+    const { name, path } = await save(page);
+    expect(name).toBe(`${source.split(".")[0]}.${slug.split("-to-")[1]}`);
+    expect(stream(path, "video")).toMatchObject({ codec_name: codec, width: stream(file(source), "video").width });
+  });
+}

@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { SOURCES, TOOLS } from "../lib/tools";
+import { PAGES } from "../lib/tools";
 import { file } from "./fixtures";
 
 const { origin: ORIGIN } = new URL(process.env.DROP_SITE_URL ?? "http://localhost:8130/drop/");
@@ -118,7 +118,7 @@ test("the queue survives a visit to another tool", async ({ page }) => {
   await expect(page.getByRole("link", { name: /^Save / })).toBeVisible();
 });
 
-for (const { slug, heading, title, description } of [...TOOLS, ...SOURCES, { slug: "privacy", heading: "Privacy", title: "", description: "" }, { slug: "", heading: "Less clicking. More converting.", title: "", description: "" }, { slug: "media-downloader", heading: "Open-source media downloader", title: "", description: "" }]) {
+for (const { slug, heading, title, description } of [...PAGES, { slug: "privacy", heading: "Privacy", title: "", description: "" }, { slug: "", heading: "Less clicking. More converting.", title: "", description: "" }, { slug: "media-downloader", heading: "Open-source media downloader", title: "", description: "" }]) {
   test(`/${slug} is ready for search and for phones`, async ({ page, request }) => {
     const html = await (await request.get(slug ? `${slug}/` : "")).text();
     const path = `https://020zero.github.io/drop/${slug ? `${slug}/` : ""}`;
@@ -136,6 +136,70 @@ for (const { slug, heading, title, description } of [...TOOLS, ...SOURCES, { slu
     expect(errors).toEqual([]);
   });
 }
+
+test("search engines can read every page without running anything", async ({ request }) => {
+  const read = async (path: string) => (await request.get(path)).text();
+  const home = "https://020zero.github.io/drop/";
+  const listed = [...(await read("sitemap.xml")).matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
+  expect(listed.sort()).toEqual([home, `${home}media-downloader/`, `${home}privacy/`, ...PAGES.map(({ slug }) => `${home}${slug}/`)].sort());
+  const seen = { titles: new Set<string>(), descriptions: new Set<string>(), linked: new Set<string>() };
+  for (const url of listed) {
+    const html = await read(url.replace(home, ""));
+    const only = (pattern: RegExp) => { const found = [...html.matchAll(pattern)].map((match) => match[1]); expect(found, `${url} ${pattern}`).toHaveLength(1); return found[0]; };
+    seen.titles.add(only(/<title>([^<]+)<\/title>/g));
+    seen.descriptions.add(only(/<meta name="description" content="([^"]+)"/g));
+    expect(only(/<link rel="canonical" href="([^"]+)"/g)).toBe(url);
+    only(/<h1[^>]*>([\s\S]+?)<\/h1>/g);
+    for (const [, path] of html.matchAll(/<a [^>]*href="\/drop\/([^"#]*)"/g)) if (`${home}${path}` !== url) seen.linked.add(`${home}${path}`);
+    if (url.endsWith("/privacy/")) continue;
+    const data = JSON.parse(only(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/g));
+    const part = (type: string) => data["@graph"].find((one: { "@type": string }) => one["@type"] === type);
+    expect(part("WebApplication")).toMatchObject({ url, isAccessibleForFree: true, offers: { price: "0" } });
+    expect(JSON.stringify(data)).not.toMatch(/aggregateRating|ratingValue|"review"/); // there are none, so none may be claimed
+    if (url !== home) {
+      const steps: { name: string; item: string }[] = part("BreadcrumbList").itemListElement;
+      expect(steps[0]).toMatchObject({ name: "DROP", item: home });
+      expect(steps.at(-1)!.item).toBe(url);
+      for (const { item } of steps) expect(listed).toContain(item);
+    }
+  }
+  expect(seen.titles.size).toBe(listed.length);
+  expect(seen.descriptions.size).toBe(listed.length);
+  expect(listed.filter((url) => !seen.linked.has(url))).toEqual([]);
+  for (const url of seen.linked) if (!url.endsWith(".txt")) expect(listed).toContain(url);
+  const missing = await request.get("nothing-here/");
+  expect(missing.status()).toBe(404);
+  expect(await missing.text()).toContain('name="robots" content="noindex"');
+});
+
+test("the copy for offline use holds what is needed and nothing else", async ({ page, context }) => {
+  const kept = () => page.evaluate(async () => { const names = []; for (const cache of await caches.keys()) for (const { url } of await (await caches.open(cache)).keys()) names.push(url); return names; });
+  const visit = async (aac: boolean, saveData: boolean) => {
+    await page.addInitScript(([own, saving]) => {
+      if (typeof AudioEncoder !== "undefined") { const ask = AudioEncoder.isConfigSupported.bind(AudioEncoder); AudioEncoder.isConfigSupported = async (config) => (config.codec.startsWith("mp4a") ? { supported: own, config } : ask(config)); }
+      Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: saving } });
+    }, [aac, saveData]);
+    await page.goto("video-to-mp3/");
+  };
+  await visit(true, true);
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0); // nothing extra while someone saves data
+  // Pasting counts as using it. No field changes then, and nothing is dropped.
+  await page.evaluate(async () => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([await (await fetch("../icon-192.png")).blob()], "pasted.png", { type: "image/png" }));
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  });
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  const files = await kept();
+  expect(files.some((url) => url.includes("mp3-encoder"))).toBe(true);
+  expect(files.filter((url) => /aac-encoder|\/engine\/|cyrillic|vietnamese|greek/.test(url))).toEqual([]);
+  await context.clearCookies();
+  await page.evaluate(async () => { for (const one of await navigator.serviceWorker.getRegistrations()) await one.unregister(); for (const name of await caches.keys()) await caches.delete(name); });
+  await visit(false, false);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  expect((await kept()).some((url) => url.includes("aac-encoder"))).toBe(true); // there from the start, not later
+});
 
 test("unknown pages lead back", async ({ page }) => {
   await page.goto("nothing-here/");

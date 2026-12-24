@@ -4,3 +4,5 @@ export const HOSTED = process.env.NEXT_PUBLIC_DROP_HOSTED === "1";
 export const WEB = process.env.NEXT_PUBLIC_DROP_WEB === "1";
 export const REPOSITORY = "https://github.com/020zero/drop";
 export const RELEASE = `${REPOSITORY}/releases/latest`;
+/** Told to the window when the page starts to read a file or a link, however it got there. */
+export const USED = "drop-used";

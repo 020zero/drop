@@ -29,6 +29,7 @@ const { metafile } = await build({
 });
 const parts = Object.entries(metafile.outputs);
 const worker = parts.find(([, output]) => output.entryPoint?.endsWith("worker.ts"))[0].split("/").pop();
+const aac = parts.find(([path]) => path.includes("aac-encoder"))[0].split("/").pop();
 
 rmSync(OUT, { recursive: true, force: true });
 execSync("npx next build", { cwd: WEB, stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_DROP_WEB: "1", NEXT_PUBLIC_DROP_BASE: BASE, NEXT_PUBLIC_DROP_WORKER: `${BASE}/worker/${worker}`, DROP_OUT_DIR: "out-web", NEXT_TELEMETRY_DISABLED: "1" } });
@@ -60,9 +61,9 @@ for (const name of pages) {
   const html = text(name);
   const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${hash(code).digest("base64")}'`);
   const policy = `default-src 'self'; script-src 'self' ${[...new Set(scripts)].join(" ")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${api}; media-src blob:; font-src 'self'; connect-src 'self'${api}; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`;
-  // The policy only covers what comes after it.
-  if (!html.includes("<head>")) throw new Error(`${name} has no head`);
-  writeFileSync(join(OUT, name), html.replace("<head>", `<head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="${policy}"/><meta name="referrer" content="no-referrer"/>`));
+  // The policy only covers what comes after it. The character set has to come first, and only once.
+  if (!html.includes('<head><meta charSet="utf-8"/>')) throw new Error(`${name} has an unexpected head`);
+  writeFileSync(join(OUT, name), html.replace('<head><meta charSet="utf-8"/>', `<head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="${policy}"/><meta name="referrer" content="no-referrer"/>`));
 }
 
 // The day a page last changed is not known here, so the sitemap leaves it out instead of guessing.
@@ -96,10 +97,16 @@ writeFileSync(join(OUT, "licenses.txt"), `DROP is free software under GPL-3.0-or
 The website includes the packages below. ffmpeg-core is FFmpeg with x264, x265, libvpx, LAME, Opus, Vorbis, Theora, WebP and others, built by the ffmpeg.wasm project.
 The exact source and build steps for it: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v${JSON.parse(readFileSync(join(CORE, "package.json"), "utf8")).version}\n\n${licenses.join("\n\n")}\n\n${"=".repeat(80)}\nGPL-3.0, the license of DROP\n${"=".repeat(80)}\n\n${own}`);
 
-// Next.js also writes page data for navigation. It is stored with the rest, or links would fail without internet.
-const stored = files().filter((name) => !/^(engine\/|sitemap|robots|licenses|social|\.nojekyll|404)|\.map$/.test(name));
+/*
+ * What a visitor keeps for use without internet: every page, the data that Next.js needs to move between them, and what converts files.
+ * Not kept are letters of other alphabets, for which the system has fonts, and the AAC encoder, which sw.js adds where the browser has none.
+ * The main menu is loaded ahead in pieces. Other links only ask for index.txt.
+ */
+const stored = files().filter((name) => !/^(engine\/|sitemap|robots|licenses|social|\.nojekyll|404|_not-found)|\.map$/.test(name))
+  .filter((name) => !name.endsWith(".woff2") || /-latin-wght-normal\./.test(name)).filter((name) => name !== `worker/${aac}`)
+  .filter((name) => !/(^|\/)__next\./.test(name) || /^(media-downloader\/)?__next\./.test(name));
 const stamp = hash(stored.map((name) => `${name}${hash(readFileSync(join(OUT, name))).digest("hex")}`).join()).digest("hex").slice(0, 12);
 const kept = stored.map((name) => `${BASE}/${name.replace(/index\.html$/, "")}`);
-writeFileSync(join(OUT, "sw.js"), readFileSync(join(WEB, "site/sw.js"), "utf8").replace("@VERSION@", stamp).replace('["@FILES@"]', JSON.stringify(kept)).replace("@ENGINE@", ENGINE));
+writeFileSync(join(OUT, "sw.js"), readFileSync(join(WEB, "site/sw.js"), "utf8").replace("@VERSION@", stamp).replace('["@FILES@"]', JSON.stringify(kept)).replace("@AAC@", `${BASE}/worker/${aac}`).replace("@ENGINE@", ENGINE));
 const size = (names) => (names.reduce((sum, name) => sum + readFileSync(join(OUT, name)).length, 0) / 1024 / 1024).toFixed(1);
 console.log(`Built ${pages.length} pages. ${size(files())} MB in all, ${size(stored)} MB kept for offline use.`);

@@ -12,21 +12,26 @@ export interface Tool {
   accept: string;
   preset: Partial<Draft>;
   watch?: boolean;
+  /** The page it belongs to and is linked from. Only tools without one are in the row of tools. */
+  parent?: string;
+  /** [text](slug) in an answer becomes a link to another page. */
   notes: { question: string; answer: string }[];
 }
 
 const VIDEO = "video/*,.mkv,.avi,.flv,.wmv,.ts";
+const MANY = { question: "Can I convert several at once?", answer: "Yes. Choose or drop them together. Each one is saved as a file of its own." };
 const SOUND = "audio/*,video/*,.flac,.opus,.mkv";
 const PRIVATE = { question: "Is my file uploaded?", answer: "No. The page reads the file on your device and converts it there. After it has loaded you can even disconnect from the internet." };
 const LIMIT = { question: "Is there a size limit?", answer: "Not one that DROP sets. Results are written to your disk space instead of memory where the browser allows it. Very long videos still take a while, and older phones may stop earlier." };
 
 export const TOOLS: Tool[] = [
   {
-    slug: "video-to-mp3", name: "Video to MP3", title: "Video to MP3 Converter, Free and Without Upload | DROP",
+    slug: "video-to-mp3", name: "Video to MP3", title: "Video to MP3 Converter: MP4 to MP3 Without Upload | DROP",
     description: "Turn MP4, MOV, MKV or WEBM video into MP3 on your own device. Free, no upload, no ads, no account. Choose 96 to 320 kbps and cut the part you need.",
     heading: "Video to MP3", lead: "Take the sound out of a video and save it as MP3.", accept: VIDEO, preset: { mode: "audio", format: "mp3" },
     notes: [PRIVATE,
       { question: "Which quality should I choose?", answer: "Best available follows the video's own sound, which is usually right. A higher number than the source has makes a larger file, not a better one." },
+      { question: "Can I keep the sound as it is?", answer: "Yes. MP3 plays everywhere, but each conversion loses a little. You can also [extract the audio](extract-audio) without converting it." },
       { question: "Can I save only a part?", answer: "Yes. Open More options and move the trim handles, or type the start and end time." },
       { question: "Which videos work?", answer: "MP4, MOV, MKV, WEBM and TS open directly. AVI, WMV and FLV work too, but need an extra 32 MB converter that loads once." }],
   },
@@ -37,6 +42,7 @@ export const TOOLS: Tool[] = [
     notes: [PRIVATE,
       { question: "Which format should I choose?", answer: "MP3 plays everywhere. OPUS is the smallest for its quality. FLAC and WAV keep every detail of the source, but cannot bring back what an MP3 already lost." },
       { question: "Are the title and cover kept?", answer: "Yes, where the new format can hold them. AAC files have no place for either, and WAV has none for a cover." },
+      { question: "Does it open voice messages?", answer: "Yes. WhatsApp keeps them as OPUS files, which many players and editors refuse. As MP3 they open everywhere." },
       { question: "Can I convert several files at once?", answer: "Yes. Choose or drop them together. They are converted one after the other with the same settings." }],
   },
   {
@@ -45,6 +51,7 @@ export const TOOLS: Tool[] = [
     heading: "Video converter", lead: "Change a video to MP4, MOV, MKV or WEBM, or make it smaller in resolution.", accept: `${VIDEO},image/gif`, preset: { mode: "video", format: "mp4" },
     notes: [PRIVATE, LIMIT,
       { question: "Does converting lose quality?", answer: "Often not at all. When the new format can hold the picture as it is, DROP only moves it over, which takes seconds. Changing the resolution or codec does re-encode it." },
+      { question: "What about iPhone videos?", answer: "They are MOV files and usually move into MP4 without any loss. There is more about that under [MOV to MP4](mov-to-mp4)." },
       { question: "How fast is it?", answer: "Modern browsers use the video chip of your device. Files that the browser cannot read, such as AVI or WMV, use a much slower converter. DROP on your computer is faster for those." }],
   },
   {
@@ -52,11 +59,11 @@ export const TOOLS: Tool[] = [
     description: "Make a video smaller on your own device, by level or to a size in MB. Free, no upload, no watermark, no ads and no account.",
     heading: "Video compressor", lead: "Make a video smaller, by strength or down to a size in MB.", accept: VIDEO, preset: { mode: "video", format: "mp4", compression: "balanced" },
     notes: [PRIVATE, LIMIT,
-      { question: "How do I reach a certain size?", answer: "Set Compression to Target size and enter the number of MB. DROP checks the result and tries again with less data if it came out too large." },
+      { question: "How do I reach a certain size?", answer: "Set Compression to Target size and enter the number of MB, or start where [a size is already set](compress-video-to-size). DROP checks the result and tries again with less data if it came out too large." },
       { question: "What makes the largest difference?", answer: "Resolution. A 4K video saved as 1080p is far smaller and looks the same on most screens. Combine it with Balanced." }],
   },
   {
-    slug: "video-trimmer", name: "Video trimmer", title: "Video Trimmer: Cut Video Online Without Upload | DROP",
+    slug: "video-trimmer", name: "Video trimmer", title: "Video Cutter and Trimmer Without Upload or Watermark | DROP",
     description: "Cut a video to the part you need, at the exact frame or instantly without re-encoding. Free, on your own device, no upload, no watermark.",
     heading: "Video trimmer", lead: "Keep the part of a video you need.", accept: VIDEO, preset: { mode: "video", format: "mp4", preciseTrim: true }, watch: true,
     notes: [PRIVATE,
@@ -64,7 +71,7 @@ export const TOOLS: Tool[] = [
       { question: "Is there a watermark?", answer: "No. The result holds nothing that was not in your video." }],
   },
   {
-    slug: "audio-trimmer", name: "Audio trimmer", title: "Audio Trimmer: Cut MP3 and Other Audio Online | DROP",
+    slug: "audio-trimmer", name: "Audio trimmer", title: "MP3 Cutter and Audio Trimmer, Free and No Upload | DROP",
     description: "Cut MP3, M4A, WAV, FLAC and other audio in your browser and save it in any format. Free, no upload, no ads, no account.",
     heading: "Audio trimmer", lead: "Cut a song, recording or voice message to length.", accept: SOUND, preset: { mode: "audio", format: "mp3", preciseTrim: true }, watch: true,
     notes: [PRIVATE,
@@ -76,6 +83,7 @@ export const TOOLS: Tool[] = [
     description: "Convert images to JPG, PNG or WEBP, compress and resize them, several at once. Free, on your own device, no upload and no account.",
     heading: "Image converter", lead: "Change pictures to JPG, PNG or WEBP, smaller if you like.", accept: "image/*", preset: { mode: "image", format: "jpg", quality: 90 },
     notes: [PRIVATE,
+      { question: "Which format should I choose?", answer: "JPG opens everywhere and suits photos, so [WEBP to JPG](webp-to-jpg) and [PNG to JPG](png-to-jpg) are the usual ways. PNG loses nothing, which helps when a picture is edited again: [JPG to PNG](jpg-to-png). WEBP is usually the smallest." },
       { question: "Are location and camera details kept?", answer: "No. The picture is written anew, so the place and camera stored in photos are left out. That is good to know before you share one." },
       { question: "How do I make a picture smaller?", answer: "Choose WEBP or JPG with a lower quality, or enter a width under More options. PNG is lossless, so photos stay large in it." },
       { question: "Which pictures can it open?", answer: "JPG, PNG, WEBP, GIF, BMP and AVIF. HEIC photos from iPhones do not open in most browsers." }],
@@ -90,11 +98,70 @@ export const TOOLS: Tool[] = [
   },
 ];
 
+/** Pages about one narrower task. Each starts the tool in its own way and belongs to the page that links to it. */
+export const TASKS: Tool[] = [
+  {
+    slug: "extract-audio", parent: "video-to-mp3", name: "Extract audio", title: "Extract Audio From Video Without Losing Quality | DROP",
+    description: "Take the original sound out of a video without converting it, as M4A, OPUS or WAV, or choose MP3. Free, on your own device, with no upload.",
+    heading: "Extract audio from\u00a0video", lead: "Save the sound exactly as it is in the video.", accept: VIDEO, preset: { mode: "audio", format: "original" },
+    notes: [PRIVATE,
+      { question: "Which file do I get?", answer: "The kind that is already in the video. MP4 and MOV usually give M4A, WEBM gives OPUS or OGG, and some cameras give WAV." },
+      { question: "Why not MP3?", answer: "Because nothing is lost this way, and it takes only a moment. If a player refuses the file, choose MP3 under Format or go to [Video to MP3](video-to-mp3)." },
+      { question: "Can I save only a part?", answer: "Yes, with the trim handles under More options. The sound is copied, so the cut can be off by up to a quarter of a second." }],
+  },
+  {
+    slug: "mov-to-mp4", parent: "video-converter", name: "MOV to MP4", title: "MOV to MP4 Converter Without Losing Quality | DROP",
+    description: "Turn MOV videos from an iPhone, Mac or camera into MP4 on your own device, without loss where possible. Free, no upload, no watermark.",
+    heading: "MOV to MP4", lead: "Turn videos from an iPhone, Mac or camera into MP4.", accept: ".mov,video/quicktime,video/*", preset: { mode: "video", format: "mp4" },
+    notes: [PRIVATE, LIMIT,
+      { question: "Does it lose quality?", answer: "Not with H.264 or HEVC, which phones and most cameras record. DROP moves that picture into MP4 as it is, which takes seconds. Other kinds, such as ProRes, have to be encoded again." },
+      { question: "Why does the MP4 not play somewhere?", answer: "Newer iPhones record in HEVC, which older devices and programs cannot open. Choose H.264 as the video codec under More options. That takes longer, but it plays nearly everywhere." }],
+  },
+  {
+    slug: "compress-video-to-size", parent: "video-compressor", name: "Compress to a size", title: "Compress Video to 10, 25 or 50 MB Without Upload | DROP",
+    description: "Enter the most MB you may send and get a video that stays below it, such as 25 MB for email. Free, on your own device, no watermark.",
+    heading: "Compress video to\u00a0a\u00a0size", lead: "Enter the most MB you may send. The video stays below it.", accept: VIDEO, preset: { mode: "video", format: "mp4", compression: "target", targetMb: "25" },
+    notes: [PRIVATE,
+      { question: "Which number should I enter?", answer: "The limit of the place you send it to. Gmail takes attachments of up to 25 MB, for example. Other limits change often, so look in the help of your app." },
+      { question: "Is the limit really kept?", answer: "DROP checks the finished file. If it came out too large, it tries again with less data. If your browser cannot get there, it says so." },
+      { question: "How do I keep it sharp?", answer: "The same number of MB has to last for the whole video. Cut it to the part you need, and choose a lower Quality such as 720p or 480p if it is longer than a few minutes." },
+      { question: "What if it is already smaller?", answer: "Then DROP does not compress it. It is saved in the format you chose, and the queue says so." }],
+  },
+  {
+    slug: "webp-to-jpg", parent: "image-converter", name: "WEBP to JPG", title: "WEBP to JPG Converter, Free and Without Upload | DROP",
+    description: "Turn WEBP pictures into JPG on your own device, one or many at once. Choose the quality and size. Free, no upload, no ads and no account.",
+    heading: "WEBP to JPG", lead: "Turn pictures saved from the web into JPG, which opens everywhere.", accept: "image/webp,.webp", preset: { mode: "image", format: "jpg", quality: 90 },
+    notes: [PRIVATE,
+      { question: "Why do I have WEBP files?", answer: "Many websites send their pictures as WEBP because it is smaller. Some programs, printers and upload forms still only take JPG." },
+      { question: "Does it lose quality?", answer: "A little, as every JPG does. High quality is set and hard to tell from the original. Choose PNG under Format to lose nothing." },
+      { question: "What about a transparent background?", answer: "It turns white, because JPG has no transparency. PNG keeps it." },
+      { question: "And an animated WEBP?", answer: "A JPG holds one picture, so you get the first one." }, MANY],
+  },
+  {
+    slug: "png-to-jpg", parent: "image-converter", name: "PNG to JPG", title: "PNG to JPG Converter, Free and Without Upload | DROP",
+    description: "Turn PNG pictures and screenshots into smaller JPG files on your own device, one or many at once. Free, no upload, no ads and no account.",
+    heading: "PNG to JPG", lead: "Turn pictures and screenshots into smaller JPG files.", accept: "image/png,.png", preset: { mode: "image", format: "jpg", quality: 90 },
+    notes: [PRIVATE,
+      { question: "How much smaller is it?", answer: "In our tests photos shrank to a fifth or less. Drawings with large plain areas shrink less, because PNG already stores those well." },
+      { question: "When is PNG the better choice?", answer: "For logos, drawings and screenshots with small text. As JPG they can look blurred around the edges." },
+      { question: "What about a transparent background?", answer: "JPG has none, so those parts become white. Choose WEBP under Format to keep them." }, MANY],
+  },
+  {
+    slug: "jpg-to-png", parent: "image-converter", name: "JPG to PNG", title: "JPG to PNG Converter, Free and Without Upload | DROP",
+    description: "Turn JPG photos into lossless PNG on your own device, one or many at once. Free, no upload, no ads and no account.",
+    heading: "JPG to PNG", lead: "Save a photo as PNG, for editing or where only PNG is accepted.", accept: "image/jpeg,.jpg,.jpeg", preset: { mode: "image", format: "png" },
+    notes: [PRIVATE,
+      { question: "Does it look better as PNG?", answer: "No. PNG keeps what the JPG has and cannot bring back what it lost. It helps when you edit and save a picture several times, because each new JPG loses a little more." },
+      { question: "Does the background become transparent?", answer: "No. PNG can hold transparency, but a JPG has none to pass on. DROP does not cut out backgrounds." },
+      { question: "Why is the file larger?", answer: "PNG stores every pixel without loss. For a photo that takes several times the space." }, MANY],
+  },
+];
+
 const PATH = { question: "Where does the file travel?", answer: "From the site straight to your browser. DROP has no server in between, so the site sees your internet address, as it does when you open the page yourself." };
 const RIGHTS = { question: "May I keep it?", answer: "That depends on who made it. Only save what is yours, what its license allows, or what you have permission for." };
 
 /** Pages about one place that links come from. They exist only where the browser can really do it, and are found through /media-downloader/. */
-export const SOURCES: Tool[] = [
+const PLACES: Tool[] = [
   {
     slug: "bluesky-downloader", name: "Bluesky", title: "Bluesky Video Downloader: Save Videos and Photos | DROP",
     description: "Save videos and photos from a public Bluesky post, or only the sound as MP3. Works in your browser with no ads, no account and no extension.",
@@ -146,6 +213,11 @@ export const SOURCES: Tool[] = [
       { question: "Do I have to name the author?", answer: "Usually. Nearly every file has a license that asks for it. The file's page on Commons shows the name and the license." }, PATH],
   },
 ];
+
+export const SOURCES = PLACES.map((place): Tool => ({ ...place, parent: "media-downloader" }));
+
+/** Everything that app/[tool] shows. */
+export const PAGES = [...TOOLS, ...TASKS, ...SOURCES];
 
 export const SITE = "https://020zero.github.io";
 export const BASE = process.env.NEXT_PUBLIC_DROP_BASE ?? "";

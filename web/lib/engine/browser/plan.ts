@@ -95,11 +95,17 @@ export function targetRates(megabytes: number, length: number | null, sound: boo
   return { video: (total - audio) * 1000, audio: audio * 1000 };
 }
 
+/** A target size is a limit. A file that is already below it moves over as it is instead of growing towards it, unless something in it has to be converted. */
+export const belowTarget = (facts: Facts, options: JobOptions) =>
+  options.compression === "target" && facts.size <= options.target_mb! * 1024 * 1024 && !windowOf(options, facts.duration)
+  && Boolean(HOLDS_VIDEO[options.container]?.includes(facts.vcodec ?? "")) && (!options.video_codec || options.video_codec === facts.vcodec) && !(options.height && shortSide(facts) > options.height)
+  && (!facts.acodec || (HOLDS_AUDIO[options.container].includes(facts.acodec) && !options.audio_bitrate));
+
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 export function planVideo(facts: Facts, options: JobOptions): VideoPlan {
   const { container } = options;
-  const compression = options.compression ?? "off";
+  const compression = belowTarget(facts, options) ? "off" : options.compression ?? "off";
   const wanted = options.video_codec ?? null;
   const precise = Boolean(windowOf(options, facts.duration)) && options.precise_trim !== false;
   const scaling = Boolean(options.height && shortSide(facts) > options.height);
@@ -113,7 +119,9 @@ export function planVideo(facts: Facts, options: JobOptions): VideoPlan {
   let videoRate: number;
   if (compression === "target") {
     const budget = targetRates(options.target_mb!, lengthOf(options, facts.duration), Boolean(facts.acodec));
-    videoRate = budget.video;
+    // More than the source has would only add size. An older codec may need up to twice as much for the same picture.
+    const older = codec === "h264" && !["h264", "vp8"].includes(facts.vcodec ?? "h264") ? 2 : 1.1;
+    videoRate = Math.min(budget.video, facts.videoRate ? Math.max(facts.videoRate * older, 100_000) : Infinity);
     audioRate = Math.min(budget.audio, options.audio_bitrate ? options.audio_bitrate * 1000 : Infinity);
   } else {
     const [bits, share] = LEVELS[compression];
