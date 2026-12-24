@@ -57,6 +57,7 @@ const touch = async (locator) => { await locator.scrollIntoViewIfNeeded(); await
 
 async function open(path = "") {
   // What an earlier attempt left open would lie above the page.
+  await tapOn(named(/^Got it$/), 1);
   for (let i = 0; i < 4 && !nodes().some((n) => n.kind === "android.webkit.WebView" || n.desc === "Web View"); i++) { shell("input keyevent BACK"); await wait(900); }
   await page.goto(SITE + path, { waitUntil: "load" });
   await page.evaluate(() => localStorage.clear()); // what the case before had chosen
@@ -78,7 +79,7 @@ async function pick(file) {
   let searched = false;
   for (let step = 0; step < 9; step++) {
     const seen = nodes().filter((n) => n.width > 0 && n.kind !== "android.webkit.WebView");
-    const hit = seen.find((n) => (n.text === file || n.text === name || n.desc.includes(file) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
+    const hit = seen.find((n) => (n.text === file || n.text === name || (n.desc.includes(file) && !n.desc.startsWith("Preview")) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
     if (hit) {
       shell(`input tap ${hit.x} ${hit.y}`);
       await wait(900);
