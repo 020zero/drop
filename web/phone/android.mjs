@@ -45,24 +45,19 @@ const shot = (name) => writeFileSync(join(out, `${String(++shots).padStart(2, "0
 
 const [device] = await android.devices();
 if (!device) throw new Error("no phone connected");
-const context = await device.launchBrowser();
+const context = await device.launchBrowser({ hasTouch: true });
 let page = context.pages()[0] ?? await context.newPage();
 page.setDefaultTimeout(30_000);
 const said = [];
 page.on("console", (message) => { if (["error", "warning"].includes(message.type())) said.push(message.text().slice(0, 300)); });
 page.on("pageerror", (error) => said.push(`page: ${error}`));
 
-/** A finger on the glass. */
-async function touch(locator) {
-  await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  const scale = await page.evaluate(() => devicePixelRatio);
-  const view = nodes().filter((n) => n.kind === "android.webkit.WebView" || n.desc === "Web View").sort((a, b) => b.width * b.height - a.width * a.height)[0];
-  if (!view) throw new Error(`the page is not on screen: ${words().join(" | ").slice(0, 200)}`);
-  shell(`input tap ${Math.round(view.left + (box.x + box.width / 2) * scale)} ${Math.round(view.top + (box.y + box.height / 2) * scale)}`);
-}
+/** A finger on the page. Android's own windows are touched with adb. */
+const touch = async (locator) => { await locator.scrollIntoViewIfNeeded(); await locator.tap(); };
 
 async function open(path = "") {
+  // What an earlier attempt left open would lie above the page.
+  for (let i = 0; i < 4 && !nodes().some((n) => n.kind === "android.webkit.WebView" || n.desc === "Web View"); i++) { shell("input keyevent BACK"); await wait(900); }
   await page.goto(SITE + path, { waitUntil: "load" });
   await page.getByRole("button", { name: "Choose files" }).waitFor();
   await wait(700);
@@ -78,17 +73,17 @@ async function pick(file) {
   await touch(page.getByRole("button", { name: "Choose files" }));
   await wait(1200);
   const name = file.replace(/\.\w+$/, "");
-  const looks = LOOKS[file] ?? /^$/;
   for (let step = 0; step < 9; step++) {
     const seen = nodes().filter((n) => n.width > 0 && n.kind !== "android.webkit.WebView");
-    const hit = seen.find((n) => (n.text === file || n.text === name || n.desc.includes(file) || looks.test(n.desc)) && n.app !== "com.android.chrome");
+    const hit = seen.find((n) => (n.text === file || n.text === name || n.desc.includes(file) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
     if (hit) {
       shell(`input tap ${hit.x} ${hit.y}`);
       await wait(900);
       await tapOn((n) => /^(Open|Select|Done|OK|Add( \(\d+\))?)$/i.test(n.text) && n.app !== "com.android.chrome", 1500);
       return;
     }
-    const next = seen.find(named(/^(While using the app|Allow)$/i)) ?? (LOOKS[file] ? seen.find(named(/^(Photos & videos|Media picker)$/i)) : null) ?? seen.find(named(/^(Files|My Files|Browse.*|Documents|Show roots|Audio|Music)$/i));
+    // "Photos & videos" also leads to all other files, when a page takes those too.
+    const next = seen.find(named(/^(While using the app|Allow)$/i)) ?? seen.find(named(/^(Photos & videos|Media picker)$/i)) ?? seen.find(named(/^(Files|My Files|Browse.*|Audio|Music|Documents|Show roots)$/i));
     if (step > 1 || !LOOKS[file]) { console.log("   on screen:", [...new Set(seen.map((n) => n.text || n.desc).filter(Boolean))].join(" | ").slice(0, 300)); shot(`picker-${file}-${step}`); }
     if (next) shell(`input tap ${next.x} ${next.y}`); else if (step > 3) shell("input swipe 540 1700 540 900 300");
     await wait(1200);
@@ -119,7 +114,7 @@ async function choose({ mode, format, quality }) {
   }
 }
 const submit = () => touch(page.locator("form button[type=submit]"));
-const row = () => page.locator("main li").first();
+const row = () => page.locator("li", { has: page.getByRole("button", { name: /^(Cancel|Retry|Delete) / }) }).first();
 const rowText = async () => (await row().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
 
 /** Waits for the row to end and for the file to arrive. */
@@ -128,7 +123,7 @@ async function finish(before, within = 180_000) {
   while (Date.now() - start < within) {
     const fresh = saved().filter((name) => !before.includes(name));
     if (fresh.length) return { seconds: (Date.now() - start) / 1000, files: fresh };
-    if (await page.locator("main li .text-error").count()) throw new Error(`failed: ${await page.locator("main li .text-error").first().innerText()}`);
+    if (await page.locator("li p.text-error, li .text-error").count()) throw new Error(`failed: ${await page.locator("li p.text-error, li .text-error").first().innerText()}`);
     const ask = nodes().find(named(/^(Download|Download again|Allow|Continue)$/));
     if (ask && ask.app === "com.android.chrome" && ask.kind !== "android.view.View") { console.log(`   Chrome asks: ${words().join(" | ").slice(0, 240)}`); shot("chrome-asks"); shell(`input tap ${ask.x} ${ask.y}`); }
     await wait(700);
