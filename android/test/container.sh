@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Runs Android as a container on a Linux machine with an ARM processor, and waits until it can be used: container.sh <version>
-# Processors in servers often lack the old 32-bit mode. Android 16 needs the image without 32-bit parts there.
 set -euo pipefail
 sudo modprobe binder_linux devices=binder,hwbinder,vndbinder 2>/dev/null || {
   sudo timeout 240 apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" >/dev/null

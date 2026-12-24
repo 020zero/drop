@@ -119,9 +119,11 @@ export function inspect({ name, uri }) {
   return `${about.streams.map((s) => s.codec_name + (s.width ? ` ${s.width}x${s.height}` : s.sample_rate ? ` ${s.sample_rate} Hz` : "")).join(" + ")}, ${Number(about.format.duration ?? 0).toFixed(1)} s, ${(about.format.size / 1e6).toFixed(2)} MB, ${plays}`;
 }
 
-/** After a problem: the page as it is, or a new start if it went away. */
+/** After a problem or a new window: the page as it is now, or a new start if the app is gone. */
 export const again = async (page) => {
   if (page?.isClosed() === false) return page;
+  const next = page?.context().pages().find((one) => !one.isClosed() && one.url().startsWith("http://127.0.0.1"));
+  if (next) { next.setDefaultTimeout(30_000); return next; }
   console.log(`     the page went away: ${reason() || "no reason in the log"}`);
   return start();
 };

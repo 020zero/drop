@@ -5,6 +5,7 @@ import io
 import json
 import re
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -53,6 +54,11 @@ def test_a_newer_version_is_used_by_the_next_download(tmp_path):
     assert (folder / "2999.1.2" / "yt_dlp_ejs" / "__init__.py").is_file()
     again = shop("2999.1.2")
     assert updates.update(folder, again) is None and len(again.asked) == 1
+
+
+def test_the_folder_may_be_relative(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert updates.update(Path("updates"), shop("2999.1.2")) == "2999.1.2"
 
 
 def test_an_old_version_is_left_alone(tmp_path):

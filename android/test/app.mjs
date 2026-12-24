@@ -3,7 +3,7 @@
  * node android/test/app.mjs <folder for results> [part of a name]
  */
 import { execFileSync } from "node:child_process";
-import { APP, adb, again, choose, close, inspect, nodes, pasted, ports, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
+import { APP, adb, again, choose, close, inspect, nodes, pasted, ports, quiet, said, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
 
 const only = (process.argv[3] ?? "").toLowerCase();
 const FILM = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"; // ten minutes, 62 MB
@@ -16,9 +16,13 @@ const FILM_NAME = /big_buck_bunny|Starting|downloads$/;
 /** Android's list of notifications, with DROP's opened as far as it goes. */
 async function notifications() {
   shell("cmd statusbar expand-notifications"); await wait(2000);
-  const all = nodes(), own = all.find((n) => n.app === "com.android.systemui" && FILM_NAME.test(n.text));
-  const arrow = own && all.filter((n) => /^Expand$/i.test(n.desc)).sort((a, b) => Math.abs(a.y - own.y) - Math.abs(b.y - own.y))[0];
-  if (arrow) { shell(`input tap ${arrow.x} ${arrow.y}`); await wait(1200); }
+  for (let i = 0; i < 3; i++) { // several of them are folded into one, which has to be opened first
+    const all = nodes(), own = all.find((n) => n.app === "com.android.systemui" && FILM_NAME.test(n.text));
+    if (!own || all.some((n) => /^cancel$/i.test(n.text))) break;
+    const arrow = all.filter((n) => /^Expand$/i.test(n.desc)).sort((a, b) => Math.abs(a.y - own.y) - Math.abs(b.y - own.y))[0];
+    if (!arrow) break;
+    shell(`input tap ${arrow.x} ${arrow.y}`); await wait(1200);
+  }
   const now = nodes().filter((n) => n.app === "com.android.systemui"), from = now.findIndex((n) => FILM_NAME.test(n.text));
   return from < 0 ? "" : now.slice(Math.max(0, from - 3), from + 6).map((n) => n.text || n.desc).filter(Boolean).join(" | ");
 }
@@ -41,13 +45,32 @@ const CASES = {
   "the back button": async () => {
     const home = page.url();
     await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/);
-    shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 });
+    shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 }); await wait(1000);
     shell("input keyevent BACK"); await wait(1500);
     const front = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim();
     if (front.includes(APP)) throw new Error(`DROP is still in front: ${front}`);
-    shell(`am start -n ${APP}/.MainActivity`); await wait(1500); page = await again(page);
+    shell(`am start -n ${APP}/.MainActivity`); await wait(4000); page = await again(page);
     await page.getByRole("textbox").waitFor();
+    if (await page.evaluate(() => document.hidden)) throw new Error("this is not the window on screen");
     return "from History to the start, then out of the app, and in again";
+  },
+  "large text": async () => {
+    // Many people set their phone to larger text. The web engine takes that over when the app starts.
+    shell("settings put system font_scale 1.3");
+    try {
+      page = await start(share(SMALL)); await pasted(page, SMALL); shot("large-text");
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, getComputedStyle(document.querySelector("form textarea")).fontSize]);
+      if (wide[0] > wide[1]) throw new Error(`the page is ${wide[0]} wide on a screen of ${wide[1]}`);
+      return `the field has ${wide[2]}, and nothing is cut off at ${wide[1]} pixels`;
+    } finally { shell("settings put system font_scale 1.0"); page = await start(); }
+  },
+  "the engine was ended": async () => {
+    const pid = shell("ps -A -o PID,ARGS").split("\n").find((line) => line.includes("backend/run.py")).trim().split(/\s+/)[0];
+    shell("input keyevent HOME"); await wait(800); shell(`run-as ${APP} kill -9 ${pid}`); await wait(800); quiet();
+    shell(`am start -n ${APP}/.MainActivity`); const begin = Date.now();
+    while (!said().includes("engine ready")) { if (Date.now() - begin > 30_000) throw new Error("it was not started again"); await wait(300); }
+    await wait(2000); page = await start();
+    return "it starts again when DROP is opened";
   },
   "other apps get nothing": async () => {
     const answers = ports().map((p) => `${p}: ${shell(`printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | timeout 10 nc -w 3 127.0.0.1 ${p} | head -1`).trim()}`);
@@ -58,7 +81,7 @@ const CASES = {
     // They do for every update. Android then ends all apps that hold on to something of theirs.
     const pid = shell("pidof com.google.android.gms.persistent || true").trim();
     if (!pid) return "this phone has none";
-    const held = shell(`dumpsys activity processes ${APP}`).split("\n").filter((line) => line.includes("com.google.android.gms")).map((line) => line.trim().slice(0, 160));
+    const held = shell(`dumpsys activity processes ${APP}`).split("\n").filter((line) => /com\.google\.android\.gms\/.*provider/i.test(line)).map((line) => line.trim().slice(0, 160));
     shell(`su 0 kill -9 ${pid}`); await wait(5000);
     if (page.isClosed()) throw new Error(`DROP was closed together with them. It held on to: ${held.join(" ; ") || "nothing"}`);
     await page.getByRole("textbox").waitFor({ timeout: 5000 });

@@ -28,12 +28,13 @@ SITE = "https://pypi.org"
 EVERY = 24 * 3600
 LARGEST = 20 * 1024 * 1024
 _STARTS = """import sys
+from os.path import realpath
 sys.path.insert(0, sys.argv[1])
 import yt_dlp, yt_dlp_ejs
 from yt_dlp.version import __version__
 with yt_dlp.YoutubeDL({"quiet": True}) as ready:
     ready.get_info_extractor("Youtube"), ready.get_info_extractor("Instagram")
-assert yt_dlp.__file__.startswith(sys.argv[1])
+assert realpath(yt_dlp.__file__).startswith(realpath(sys.argv[1]))
 print(__version__)"""
 
 

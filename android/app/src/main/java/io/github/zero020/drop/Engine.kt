@@ -28,7 +28,8 @@ object Engine {
 
     /** True during the first start of every installed version. */
     @Volatile var unpacking = false; private set
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
+    val alive get() = process?.isAlive == true
     private var starting = false
     private val waiting = mutableListOf<(String?) -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -36,7 +37,7 @@ object Engine {
     /** Calls back on the main thread: with null when the engine answers, or with what went wrong. */
     @Synchronized
     fun start(context: Context, then: (String?) -> Unit) {
-        if (process?.isAlive == true && !starting) return then(null)
+        if (alive && !starting) return then(null)
         waiting += then
         if (starting) return
         starting = true

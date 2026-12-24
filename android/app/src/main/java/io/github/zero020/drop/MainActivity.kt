@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -74,8 +75,19 @@ class MainActivity : Activity() {
 
     private fun say(what: String) { cover.findViewById<TextView>(R.id.about).text = what }
 
-    override fun onStart() { super.onStart(); visible = true }
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (web.url != null && !Engine.alive) recreate() // Android may have ended the engine to get memory back
+    }
+
     override fun onStop() { visible = false; super.onStop() }
+
+    override fun onDestroy() {
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
+        super.onDestroy()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
