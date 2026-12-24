@@ -28,12 +28,14 @@ code=$?
 grep -E "^SAY|^   \. |error:|Test Case .*(passed|failed)|BUILD FAILED" "$OUT/xcodebuild.log" | cut -c1-900
 xcrun xcresulttool export attachments --path "$OUT/run.xcresult" --output-path "$OUT/shots" >/dev/null 2>&1
 python3 - "$OUT/shots" <<'P'
-import json, os, sys
+import json, os, re, sys
 folder = sys.argv[1]
 try:
     for test in json.load(open(f"{folder}/manifest.json")):
         for n, a in enumerate(test["attachments"]):
-            os.rename(f"{folder}/{a['exportedFileName']}", f"{folder}/{a['suggestedHumanReadableName'].split('_')[0]}-{n:02}.png")
+            kind = os.path.splitext(a["exportedFileName"])[1]
+            name = re.sub(r"[^\w.-]+", "-", a["suggestedHumanReadableName"].split("_")[0]).strip("-")
+            os.rename(f"{folder}/{a['exportedFileName']}", f"{folder}/{name}-{n:02}{kind}")
 except Exception as problem: print("pictures:", problem)
 P
 echo "== arrived on the iPhone"

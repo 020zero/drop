@@ -7,6 +7,7 @@ final class PhoneTests: XCTestCase {
     private let site = ProcessInfo.processInfo.environment["SITE"] ?? "https://020zero.github.io/drop/"
 
     override func setUp() { continueAfterFailure = false }
+    override func tearDown() { safari.terminate() } // a menu that is still open would be in the way of the next test
 
     private func say(_ text: String) { print("SAY \(name.split(separator: " ").last ?? "") \(text)") }
 
@@ -25,7 +26,7 @@ final class PhoneTests: XCTestCase {
     private func open(_ path: String = "") {
         XCUIDevice.shared.system.open(URL(string: site + path)!)
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 90))
-        if !web.buttons["Choose files"].waitForExistence(timeout: 90) { shot("not-open"); outline(safari); XCTFail("the page did not open") }
+        if !web.buttons["Choose files"].waitForExistence(timeout: 60) { shot("not-open"); outline(safari); XCTFail("the page did not open") }
         sleep(1)
     }
 
@@ -36,6 +37,12 @@ final class PhoneTests: XCTestCase {
             usleep(300_000)
         } while Date() < until
         return nil
+    }
+
+    /// A control of the page by its whole name. iOS calls a button that stays pressed a switch.
+    private func control(_ name: String) -> XCUIElement {
+        let kinds: [XCUIElement.ElementType] = [.button, .switch, .toggle, .checkBox, .radioButton, .comboBox, .popUpButton, .menuButton]
+        return web.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", name, kinds.map { NSNumber(value: $0.rawValue) })).firstMatch
     }
 
     private func pickFile(_ file: String) {
@@ -60,29 +67,31 @@ final class PhoneTests: XCTestCase {
         menu.tap()
         let grid = safari.images.matching(NSPredicate(format: "label BEGINSWITH %@", kind))
         guard grid.firstMatch.waitForExistence(timeout: 25) else { shot("no-photos"); outline(safari); return XCTFail("the photo library shows nothing") }
+        sleep(2)
         say("library: \(grid.allElementsBoundByIndex.map(\.label).prefix(8))")
-        grid.element(boundBy: min(index, grid.count - 1)).tap()
+        grid.element(boundBy: min(index, grid.count - 1)).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         shot("photo-picked")
         if let done = first([safari.buttons["Add"], safari.buttons["Done"], safari.navigationBars.buttons["Add"]], within: 4) { done.tap() }
     }
 
-    private func waitForChoices(_ seconds: TimeInterval = 90) {
+    private func waitForChoices(_ seconds: TimeInterval = 45) {
         let start = Date()
-        if !web.buttons["Video"].waitForExistence(timeout: seconds) { shot("not-read"); say("page: \(words())"); XCTFail("the file was not read") }
+        if !control("Video").waitForExistence(timeout: seconds) { shot("not-read"); say("page: \(words())"); outline(web); XCTFail("the file was not read") }
         say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
     }
 
     private func words() -> String { web.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).filter { !$0.isEmpty }.joined(separator: " | ").prefix(500).description }
 
     private func choose(_ label: String, _ value: String) {
-        let box = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", label, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.comboBox.rawValue, XCUIElement.ElementType.popUpButton.rawValue)).firstMatch
-        guard box.waitForExistence(timeout: 5) else { outline(web); return XCTFail("no choice of \(label)") }
+        let named = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+        guard let box = control(label).waitForExistence(timeout: 5) ? control(label) : first(named.allElementsBoundByIndex, within: 2) else { shot("no-choice"); outline(web); return XCTFail("no choice of \(label)") }
         box.tap()
-        let option = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", value)).firstMatch
-        guard option.waitForExistence(timeout: 5) else { shot("no-option"); outline(web); return XCTFail("no \(value)") }
-        usleep(400_000)
+        usleep(900_000)
+        // The list lies over the page and comes last in it, so a link below with the same beginning cannot be meant.
+        let options = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d", value, XCUIElement.ElementType.link.rawValue))
+        guard let option = options.allElementsBoundByIndex.last(where: { $0.isHittable }) else { shot("no-option"); outline(web); return XCTFail("no \(value)") }
         option.tap()
-        usleep(400_000)
+        usleep(600_000)
     }
 
     private var submit: XCUIElement { web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Convert' OR label BEGINSWITH 'Download '")).firstMatch }
@@ -121,7 +130,7 @@ final class PhoneTests: XCTestCase {
 
     func test3VideoFromLibraryToMP3() {
         open(); pickFromPhotos("Video"); waitForChoices(); shot("chosen")
-        web.buttons["Audio"].tap()
+        control("Audio").tap()
         choose("Format", "MP3")
         shot("ready")
         submit.tap(); finish(within: 240)
@@ -157,7 +166,7 @@ final class PhoneTests: XCTestCase {
         finish(within: 420)
     }
 
-    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(180); web.buttons["Audio"].tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
+    func test9LargeVideoToMP3() { open(); pickFile("huge.mp4"); waitForChoices(180); control("Audio").tap(); choose("Format", "MP3"); submit.tap(); finish(within: 420) }
 
     func testALink() {
         open()

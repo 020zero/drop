@@ -10,8 +10,8 @@ export function keepAwake(busy: () => boolean): () => void {
     if (lock || asking || document.visibilityState !== "visible" || !("wakeLock" in navigator)) return;
     asking = true;
     try {
-      lock = await navigator.wakeLock.request("screen");
-      lock.addEventListener("release", () => { lock = null; }); // the browser does that whenever the page is out of sight
+      const mine = lock = await navigator.wakeLock.request("screen");
+      mine.addEventListener("release", () => { if (lock === mine) lock = null; }); // the browser does that whenever the page is out of sight
     } catch { /* not allowed, for example with a low battery */ } finally { asking = false; }
     if (!busy()) void check();
   };

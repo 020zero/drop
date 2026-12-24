@@ -2,9 +2,6 @@ name: Website on Android
 
 # The website in the real Chrome of an Android phone: this branch, or an address. Reads only, publishes nothing.
 on:
-  push:
-    branches: [mobile]
-    paths: ["web/**", "!web/phone/iphone/**", ".github/workflows/phone-android.yml"] # only until this is merged
   workflow_dispatch:
     inputs:
       site: { description: "Address to test instead of this branch" }
