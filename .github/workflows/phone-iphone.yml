@@ -31,7 +31,7 @@ jobs:
   iphone:
     name: Safari on iPhone
     needs: files
-    runs-on: macos-15-intel # there are more of them than of the newer ones
+    runs-on: macos-15
     timeout-minutes: 75
     env: { DEVELOPER_DIR: /Applications/Xcode_26.3.app }
     steps:
