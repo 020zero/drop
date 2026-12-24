@@ -33,6 +33,8 @@ _RULES: list[tuple[str, str, str]] = [
      "This media is private. DROP can only access media that is publicly available."),
     (r"members.only|join this channel|premium|subscriber|purchase|requires payment|paid", "paywalled",
      "This media is limited to members or paying customers, so DROP cannot access it."),
+    (r"accessible in your browser without being logged.in|exceeded the rate-limit for accessing posts anonymously", "login_required",
+     "The site showed nothing to a visitor without an account. The post may not be public, or the site turns such visitors away for a while. If the link opens in a private browser window, try again later."),
     (r"log.?in|sign.?in|logged.in|authenticat|cookies|account credentials|HTTP Error 401|registered users", "login_required",
      "The site requires an account to view this. DROP only works with media that is public without signing in."),
     (r"not available (from your|in your) (location|country|region)|geo.?restrict|your country", "geo_blocked",

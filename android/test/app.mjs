@@ -26,6 +26,14 @@ async function notifications() {
   const now = nodes().filter((n) => n.app === "com.android.systemui"), from = now.findIndex((n) => FILM_NAME.test(n.text));
   return from < 0 ? "" : now.slice(Math.max(0, from - 3), from + 6).map((n) => n.text || n.desc).filter(Boolean).join(" | ");
 }
+/** Android's file picker drops a press while its list is still being loaded. */
+async function pick(name) {
+  for (let i = 0; i < 5; i++) {
+    if (!await tap(name, 15_000)) throw new Error(`the file is not offered: ${words().slice(0, 300)}`);
+    await wait(2500); if (!nodes().some((n) => n.app.includes("documentsui"))) return;
+  }
+  throw new Error(`the file picker does not close: ${words().slice(0, 300)}`);
+}
 const processes = () => shell("ps -A -o PID,ARGS").split("\n").filter((line) => line.includes("libdrop_")).map((line) => line.trim().slice(0, 150));
 let page;
 
@@ -44,11 +52,12 @@ const CASES = {
   },
   "the back button": async () => {
     const home = page.url();
-    await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/);
+    await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/); await wait(1000);
+    const typing = () => /mInputShown=true/.test(shell("dumpsys input_method | grep mInputShown || true"));
+    for (let i = 0; i < 10 && typing(); i++) await wait(500); // while the keyboard is there, Back only closes it, as everywhere
     shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 }); await wait(1000);
-    const typing = /mInputShown=true/.test(shell("dumpsys input_method | grep mInputShown || true"));
-    shell("input keyevent BACK"); await wait(1500);
-    if (typing) { shell("input keyevent BACK"); await wait(1500); } // the first one only closes the keyboard, as everywhere
+    const first = typing(); shell("input keyevent BACK"); await wait(1500);
+    if (first) { shell("input keyevent BACK"); await wait(1500); }
     const front = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim();
     if (front.includes(APP)) throw new Error(`DROP is still in front: ${front}`);
     shell(`am start -n ${APP}/.MainActivity`); await wait(4000); page = await again(page);
@@ -144,11 +153,11 @@ const CASES = {
     for (let i = 0; i < 40 && !shell("content query --uri content://media/external/video/media --projection _display_name").includes("phone.mp4"); i++) await wait(500);
     await wait(1500); // Android's file picker does not add what it learns about while it is open
     await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); shot("picker");
-    if (!await tap(/^phone(\.mp4)?$/, 15_000)) throw new Error(`the file is not offered: ${words().slice(0, 300)}`);
+    await pick(/^phone(\.mp4)?$/);
     await page.locator("form button[type=submit]").waitFor({ timeout: 60_000 }); await choose(page, { mode: "Audio", format: "MP3" });
     quiet(); const begin = Date.now(); await press(page); const file = await saved(page);
     const sound = `${inspect(file)} after ${seconds(begin)} s`;
-    await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); await tap(/^phone(\.mp4)?$/, 15_000);
+    await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); await pick(/^phone(\.mp4)?$/);
     await page.locator("form button[type=submit]").waitFor({ timeout: 60_000 }); await choose(page, { mode: "Video", format: "MP4", quality: "480p" });
     quiet(); const again = Date.now(); await press(page);
     return `${sound} ; ${inspect(await saved(page))} after ${seconds(again)} s`;

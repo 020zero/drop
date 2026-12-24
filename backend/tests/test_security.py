@@ -137,6 +137,14 @@ def test_error_messages(raw, code):
     assert explain(raw)[0] == code
 
 
+def test_an_empty_answer_is_not_blamed_on_the_post():
+    """Instagram and Facebook answer like this for posts that are not public, and at times to everyone without an account."""
+    raw = "ERROR: [Instagram] x: Instagram sent an empty media response. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser or --cookies for the authentication."
+    code, message = explain(raw)
+    assert code == "login_required" and "try again later" in message
+    assert "try again later" not in explain("ERROR: You need to log in to access this content")[1]
+
+
 def test_a_refusal_by_youtube_keeps_its_reason():
     nothing = Exception("ERROR: [youtube] x: Failed to extract any player response; please report this issue on https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U")
     assert translate(nothing)[0] == "failed"
