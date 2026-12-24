@@ -171,6 +171,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     setArmed(false);
     setHeld(false);
     setSource({ state: "empty" });
+    setAttempt((n) => n + 1); // the link may be the same as before, and its preview is wanted again
     resetDraft();
   }, [resetDraft]);
 
