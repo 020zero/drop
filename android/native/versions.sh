@@ -1,13 +1,22 @@
 # Where the sources come from. Every one is the maker's own release.
 URL_x264=https://code.videolan.org/videolan/x264/-/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz
+SHA256_x264=cd71a7515b0e9a012e1ac9b1f8415bebcaf6fc97d4db32286642ac4c0fbe24f9
 URL_x265=https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz
+SHA256_x265=40b1ea0453e0309f0eba934e0ddf533f8f6295966679e8894e8f1c1c8d5e1210
 URL_lame=https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+SHA256_lame=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 URL_opus=https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz
+SHA256_opus=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
 URL_vpx=https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz
+SHA256_vpx=1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
 URL_aom=https://storage.googleapis.com/aom-releases/libaom-3.15.3.tar.gz
+SHA256_aom=12c01dc731ed7b5a999e28120b45bf58a002ba3435a4ba2cfbc1e084a27c9c04
 URL_dav1d=https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+SHA256_dav1d=ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
 URL_webp=https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
+SHA256_webp=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
 URL_ffmpeg=https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+SHA256_ffmpeg=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 URL_quickjs=https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.19.0.tar.gz
 URL_python_arm64_v8a=https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz
 URL_python_x86_64=https://www.python.org/ftp/python/3.14.11/python-3.14.11-x86_64-linux-android.tar.gz

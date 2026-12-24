@@ -70,10 +70,16 @@ x264() {
   make -j"$JOBS"; make install
 }
 x265() {
-  get x265; NAME=x265
+  get x265
   rm -rf "$WORK/src/build-x265"
-  cmake_build source -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_PIC=ON -DENABLE_LIBNUMA=OFF
+  # Its assembler steps call the compiler by themselves, so the compiler has to know the phone's processor without being told.
+  cmake -S source -B "$WORK/src/build-x265" -G Ninja -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$ARCH -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+    -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_PIC=ON -DENABLE_LIBNUMA=OFF
+  cmake --build "$WORK/src/build-x265" --parallel "$JOBS"
   cmake --install "$WORK/src/build-x265"
+  # Names the C++ library that ends up inside FFmpeg, instead of one that would have to be shipped next to it.
+  sed -i 's/^Libs.private:.*/Libs.private: -lc++_static -lc++abi -lm -ldl/' "$PREFIX/lib/pkgconfig/x265.pc"
 }
 lame() {
   get lame
