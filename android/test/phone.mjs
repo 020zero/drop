@@ -8,8 +8,13 @@ const { _android: android } = createRequire(join(process.cwd(), "web/package.jso
 export const APP = "io.github.zero020.drop";
 export const out = process.argv[2] ?? "results";
 mkdirSync(out, { recursive: true });
-export const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+export const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 120_000 });
 export const shell = (command) => adb("shell", command);
+/** Where DROP's own programs listen. */
+export const ports = () => {
+  const uid = shell(`dumpsys package ${APP}`).match(/(?:userId|appId)=(\d+)/)[1];
+  return shell("cat /proc/net/tcp").split("\n").map((line) => line.trim().split(/\s+/)).filter((line) => line[3] === "0A" && line[7] === uid).map((line) => parseInt(line[1].split(":")[1], 16));
+};
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
 export const shot = (name) => writeFileSync(join(out, `${name.replace(/[^\w.-]+/g, "-")}.png`), execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 28 }));

@@ -3,7 +3,7 @@
  * node android/test/app.mjs <folder for results> [part of a name]
  */
 import { execFileSync } from "node:child_process";
-import { APP, adb, again, choose, close, inspect, nodes, pasted, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
+import { APP, adb, again, choose, close, inspect, nodes, pasted, ports, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
 
 const only = (process.argv[3] ?? "").toLowerCase();
 const FILM = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"; // ten minutes, 62 MB
@@ -50,8 +50,7 @@ const CASES = {
     return "from History to the start, then out of the app, and in again";
   },
   "other apps get nothing": async () => {
-    const port = shell("cat /proc/net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[1]?.startsWith("0100007F:") && l[3] === "0A").map((l) => parseInt(l[1].split(":")[1], 16));
-    const answers = port.map((p) => `${p}: ${execFileSync("adb", ["shell", `printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | nc -w 3 127.0.0.1 ${p} | head -1`], { encoding: "utf8" }).trim()}`);
+    const answers = ports().map((p) => `${p}: ${shell(`printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | timeout 10 nc -w 3 127.0.0.1 ${p} | head -1`).trim()}`);
     if (!answers.some((a) => a.includes("403")) || answers.some((a) => a.includes(" 200"))) throw new Error(answers.join(", ") || "no open port was found");
     return answers.join(", ");
   },
