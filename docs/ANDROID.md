@@ -11,7 +11,7 @@ A website cannot read YouTube, Instagram, Facebook or Pinterest links, because t
 | `app/` | A small Kotlin app: one window, the service that keeps downloads going, and saving into the Downloads folder |
 | `native/` | Builds FFmpeg, QuickJS and a starter for Python from the makers' sources, with checksums |
 | `wheels.sh` | Builds three Python packages whose makers offer none for Android |
-| `engine.py` | Puts Python from python.org, the packages, `backend/` and the interface into the app |
+| `engine.py` | Puts Python from python.org, the packages, `backend/`, the interface and all license texts into the app |
 | `test/` | Uses the app on a phone or emulator and plays every file that arrives |
 
 `backend/` and `web/` are the same files that DROP uses on a computer. The app builds the interface with `NEXT_PUBLIC_DROP_APP=1`.
@@ -47,4 +47,4 @@ Sites change every few weeks, and only a newer yt-dlp can read them then. The ap
 
 The workflow `.github/workflows/android.yml` builds the app and tests it. It needs nothing but GitHub's free machines. The package for phones is the artifact `apk-arm64-v8a`.
 
-It runs on Android 10, 14 and 16 in the emulator, and on Android 14 and 16 on a real ARM processor, the kind that phones have. YouTube turns away machines in data centres, and DROP does not get around that. So YouTube can only be tested over a normal connection.
+It runs on Android 10, 14 and 16 in the emulator, and on Android 14 and 15 on a real ARM processor, the kind that phones have. YouTube turns away machines in data centres, and DROP does not get around that. So YouTube can only be tested over a normal connection.

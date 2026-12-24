@@ -48,6 +48,24 @@ The logos of YouTube, Instagram and other services are trademarks of their owner
 | libFLAC, inside the FLAC encoder | BSD-3-Clause |
 | FFmpeg with x264, x265 and other parts, as `@ffmpeg/core` | GPL-2.0-or-later. Its source and build steps are at [ffmpegwasm/ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10) |
 
+## The Android app
+
+The app contains DROP, the Python packages and the interface above, and the work below. Every license text is in the app under *Licenses*. The versions, the addresses of the sources and the steps to build them are in [android/native](android/native).
+
+| Work | License |
+| --- | --- |
+| FFmpeg, built with the parts below | GPL-3.0-or-later |
+| x264, x265 | GPL-2.0-or-later |
+| [LAME](https://lame.sourceforge.io) | LGPL-2.0-or-later |
+| Opus, libvpx, libwebp | BSD-3-Clause |
+| libaom, dav1d | BSD-2-Clause |
+| QuickJS, in the version of quickjs-ng | MIT |
+| Python for Android, from python.org | PSF-2.0 |
+| OpenSSL, inside Python | Apache-2.0 |
+| libffi, Zstandard, bzip2, inside Python | MIT, BSD-3-Clause, bzip2-1.0.6 |
+| SQLite, liblzma, inside Python | Public domain |
+| Standard library of Kotlin | Apache-2.0 |
+
 ## Programs that DROP runs
 
 | Program | License | How it gets to you |

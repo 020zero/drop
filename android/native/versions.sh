@@ -23,3 +23,12 @@ URL_python_arm64_v8a=https://www.python.org/ftp/python/3.14.11/python-3.14.11-aa
 SHA256_python_arm64_v8a=7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4
 URL_python_x86_64=https://www.python.org/ftp/python/3.14.11/python-3.14.11-x86_64-linux-android.tar.gz
 SHA256_python_x86_64=01b813a6500a0408a5294883dec293ccd8aff1c8a906e4701aa097176c4b0cd0
+# The license texts of what Python's makers have built into it. The versions are those in Android/android.py of Python 3.14.11.
+TEXT_python=https://raw.githubusercontent.com/python/cpython/v3.14.11/Doc/license.rst
+SHA256_TEXT_python=8a7329b25131f64b2bea284155f0824876b1af9f4a2f970e6335751d97dfa6dd
+TEXT_bzip2=https://raw.githubusercontent.com/libarchive/bzip2/bzip2-1.0.8/LICENSE
+SHA256_TEXT_bzip2=c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3
+TEXT_libffi=https://raw.githubusercontent.com/libffi/libffi/v3.4.4/LICENSE
+SHA256_TEXT_libffi=2c9c2acb9743e6b007b91350475308aee44691d96aa20eacef8e199988c8c388
+TEXT_zstd=https://raw.githubusercontent.com/facebook/zstd/v1.6.0/LICENSE
+SHA256_TEXT_zstd=7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8

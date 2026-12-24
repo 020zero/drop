@@ -7,6 +7,7 @@ Run it with the same Python version as the one that is packed, because the files
 
 import compileall
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -14,7 +15,10 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from email import message_from_string
+from html import escape
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHORT = "3.14"
@@ -63,18 +67,37 @@ def bundled(standard: Path, packages: Path) -> None:
         print(f"{len(bundle.namelist())} files in one, kept as files: {', '.join(kept)}")
 
 
-def own_fonts(page: Path) -> None:
-    """Takes out the stand-ins for fonts that have not arrived yet. In the app they are on the phone already.
+def licenses(native: Path, packages: Path) -> str:
+    """The license texts of everything in the app, in the order in which a reader would look for them."""
+    text = lambda folder: "\n\n".join(f.read_text(encoding="utf-8", errors="replace").strip() for f in sorted(folder.rglob("*")) if f.is_file())
+    parts = []
 
-    A page that asks for a font of the phone makes the web engine hold on to Google's font service, and Android then
-    ends DROP together with that service, for example when it is updated.
-    """
-    removed = 0
-    for file in page.rglob("*.css"):
-        text, count = re.subn(r"@font-face\s*{[^{}]*\blocal\([^{}]*}", "", file.read_text(encoding="utf-8"))
-        file.write_text(text, encoding="utf-8", newline="")
-        removed += count
-    assert removed and not any("local(" in file.read_text(encoding="utf-8") for file in page.rglob("*.css")), "the styles look different"
+    sources = dict(re.findall(r"^(?:URL|TEXT)_(\w+)=(\S+)", (ROOT / "android" / "native" / "versions.sh").read_text(encoding="utf-8"), re.M))
+    for folder in sorted((native / "licenses").iterdir()):
+        parts.append((folder.name, sources[folder.name], text(folder)))
+
+    for info in sorted(packages.glob("*.dist-info")):
+        about = message_from_string((info / "METADATA").read_text(encoding="utf-8"))
+        found = [f for f in sorted(info.rglob("*")) if f.is_file() and re.match(r"licen[sc]e|copying|notice", f.name, re.I)]
+        assert found, f"{info.name} has no license file"
+        parts.append((f"{about['Name']} {about['Version']}", f"https://pypi.org/project/{about['Name']}/{about['Version']}/", "\n\n".join(f.read_text(encoding="utf-8", errors="replace").strip() for f in found)))
+
+    for name in run_path(str(ROOT / "scripts" / "build-portable.py"))["IN_THE_PAGE"]:
+        folder = ROOT / "web" / "node_modules" / name
+        version = json.loads((folder / "package.json").read_text(encoding="utf-8"))["version"]
+        found = [f for f in sorted(folder.iterdir()) if f.is_file() and re.match(r"licen[sc]e|copying|notice", f.name, re.I)]
+        assert found, f"{name} has no license file"
+        parts.append((f"{name} {version}", f"https://www.npmjs.com/package/{name}/v/{version}", "\n\n".join(f.read_text(encoding="utf-8", errors="replace").strip() for f in found)))
+
+    line = "=" * 60
+    return f"""DROP is free software under GPL-3.0-or-later.
+Its source and the steps that build this app: https://github.com/020zero/drop
+
+FFmpeg, x264 and x265 are built for this app from the sources named below, with the steps in android/native/build.sh.
+Python is the official build for Android from python.org, with OpenSSL (Apache-2.0), SQLite and liblzma (both public domain).
+The app also contains the standard library of Kotlin, https://github.com/JetBrains/kotlin, under Apache-2.0. The text of that license is below, with "requests".
+
+""" + "\n\n".join(f"{line}\n{name}\n{source}\n{line}\n\n{content}" for name, source, content in [*parts, ("GPL-3.0, the license of DROP", "https://www.gnu.org/licenses/gpl-3.0.html", (ROOT / "LICENSE").read_text(encoding="utf-8").strip())]) + "\n"
 
 
 def main() -> None:
@@ -108,6 +131,7 @@ def main() -> None:
                         "--python-version", SHORT, "--implementation", "cp", "--only-binary=:all:", "--find-links", str(wheels),
                         "-r", str(ROOT / "backend" / "requirements.txt")], check=True)
         shutil.rmtree(packages / "bin", ignore_errors=True)
+        texts = licenses(native, packages)
         compiled(standard)
         bundled(standard, packages)
 
@@ -117,7 +141,9 @@ def main() -> None:
         shutil.copy2(ROOT / "LICENSE", drop)
         compileall.compile_dir(drop, quiet=1, invalidation_mode=None)
         shutil.copytree(page, drop / "web")
-        own_fonts(drop / "web")
+        (drop / "web" / "licenses.html").write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Licenses</title>
+<style>body {{ margin: 0; padding: 24px 16px; background: #0c0d0e; color: #a0a4ab; font: 12px/1.6 monospace; white-space: pre-wrap; overflow-wrap: anywhere }}</style>
+<body>{escape(texts)}""", encoding="utf-8", newline="")
 
         files = sorted(f for f in stage.rglob("*") if f.is_file())
         with zipfile.ZipFile(assets / "engine.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:

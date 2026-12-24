@@ -172,4 +172,17 @@ put "$WORK/ffmpeg/bin/ffprobe" libdrop_ffprobe.so
 for file in "$WORK"/ffmpeg/lib/lib*.so; do put "$file" "$(basename "$file")"; done
 put "$WORK/src/build-quickjs/qjs" libdrop_qjs.so
 put "$WORK/drop_python" libdrop_python.so
+
+# The license texts of all of it, as its makers wrote them. engine.py makes one file of them.
+rm -rf "$OUT/licenses"
+for name in ffmpeg x264 x265 lame opus vpx aom dav1d webp quickjs; do
+  url=URL_$name; file=$WORK/../downloads/$name-$(echo "${!url}" | sha256sum | cut -c1-12).tar
+  mkdir -p "$OUT/licenses/$name"
+  tar -tf "$file" | grep -E '^[^/]+/(COPYING|LICEN[SC]E|PATENTS)[^/]*$' | tar -xf "$file" -C "$OUT/licenses/$name" --strip-components=1 -T -
+done
+for name in python bzip2 libffi zstd; do
+  url=TEXT_$name; sum=SHA256_TEXT_$name; mkdir -p "$OUT/licenses/$name"
+  curl -fsSL --retry 3 -o "$OUT/licenses/$name/LICENSE" "${!url}"
+  echo "${!sum}  $OUT/licenses/$name/LICENSE" | sha256sum --check --quiet
+done
 ls -l "$OUT" | awk '{print $5, $9}'

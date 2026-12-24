@@ -100,8 +100,10 @@ class DownloadService : Service() {
             .addAction(Notification.Action.Builder(null, "Cancel", PendingIntent.getForegroundService(this, 1, Intent(this, DownloadService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)).build()).build()
 
     private fun cancelAll() {
-        val jobs = runCatching { Engine.json("/api/jobs").getJSONArray("jobs") }.getOrNull() ?: return
-        for (i in 0 until jobs.length()) jobs.getJSONObject(i).let { if (it.getString("status") in setOf("queued", "running")) runCatching { Engine.json("/api/jobs/${it.getString("id")}/cancel", "POST") } }
+        val jobs = runCatching { Engine.json("/api/jobs").getJSONArray("jobs") }.onFailure { Log.e("drop", "cancel", it) }.getOrNull() ?: return
+        val busy = (0 until jobs.length()).map { jobs.getJSONObject(it) }.filter { it.getString("status") in setOf("queued", "running") }.map { it.getString("id") }
+        Log.i("drop", "cancel ${busy.size}")
+        for (id in busy) runCatching { Engine.json("/api/jobs/$id/cancel", "POST") }.onFailure { Log.e("drop", "cancel", it) }
     }
 
     companion object {

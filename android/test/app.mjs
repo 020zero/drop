@@ -46,7 +46,9 @@ const CASES = {
     const home = page.url();
     await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/);
     shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 }); await wait(1000);
+    const typing = /mInputShown=true/.test(shell("dumpsys input_method | grep mInputShown || true"));
     shell("input keyevent BACK"); await wait(1500);
+    if (typing) { shell("input keyevent BACK"); await wait(1500); } // the first one only closes the keyboard, as everywhere
     const front = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim();
     if (front.includes(APP)) throw new Error(`DROP is still in front: ${front}`);
     shell(`am start -n ${APP}/.MainActivity`); await wait(4000); page = await again(page);
@@ -81,11 +83,20 @@ const CASES = {
     // They do for every update. Android then ends all apps that hold on to something of theirs.
     const pid = shell("pidof com.google.android.gms.persistent || true").trim();
     if (!pid) return "this phone has none";
+    await wait(6000); // the web engine borrows fonts from them while it starts
     const held = shell(`dumpsys activity processes ${APP}`).split("\n").filter((line) => /com\.google\.android\.gms\/.*provider/i.test(line)).map((line) => line.trim().slice(0, 160));
     shell(`su 0 kill -9 ${pid}`); await wait(5000);
     if (page.isClosed()) throw new Error(`DROP was closed together with them. It held on to: ${held.join(" ; ") || "nothing"}`);
     await page.getByRole("textbox").waitFor({ timeout: 5000 });
     return `DROP stays open${held.length ? `, although it held on to: ${held.join(" ; ")}` : " and held on to nothing of theirs"}`;
+  },
+  "the licenses": async () => {
+    await page.getByRole("link", { name: "Licenses" }).click(); await page.waitForURL(/licenses\.html$/);
+    const all = await page.evaluate(() => document.body.innerText); shot("licenses");
+    const missing = ["\nffmpeg\n", "\nx264\n", "\nyt-dlp 20", "OpenSSL", "Kotlin", "GNU GENERAL PUBLIC LICENSE", "SIL OPEN FONT LICENSE"].filter((name) => !all.includes(name));
+    if (missing.length) throw new Error(`not in there: ${missing.join(", ")}`);
+    shell("input keyevent BACK"); await page.getByRole("textbox").waitFor();
+    return `${Math.round(all.length / 1000)} KB of text, and back again`;
   },
   "cancel and retry": async () => {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4" });
@@ -117,11 +128,15 @@ const CASES = {
     quiet(); const before = downloads().length;
     await press(page); await wait(2000);
     shell("input keyevent HOME"); await wait(800); await notifications(); shot("notification-cancel");
-    if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel: ${words().slice(0, 200)}`);
-    await wait(4000); shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1500);
+    let presses = 0;
+    while (presses < 3 && !/ cancel \d/.test(said())) { // the list moves while it is redrawn, then a press can miss
+      if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel after ${presses} presses: ${words().slice(0, 200)}`);
+      presses++; await wait(2500);
+    }
+    await wait(1500); shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1500);
     const now = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
-    if (!/cancelled/i.test(now) || left.length || downloads().length !== before) throw new Error(`${now} ; ${left.join(" ; ")}`);
-    return now;
+    if (!/cancelled/i.test(now) || left.length || downloads().length !== before) throw new Error(`${now} ; ${presses} presses ; ${said().match(/ cancel.*/g)?.join(" ; ")} ; ${left.join(" ; ")}`);
+    return `${now}${presses > 1 ? ` after ${presses} presses` : ""}`;
   },
   "a video from the phone to MP3": async () => {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "12", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-b:v", "16M", "-c:a", "aac", "-ac", "2", "phone.mp4"]);

@@ -6,6 +6,7 @@ sudo modprobe binder_linux devices=binder,hwbinder,vndbinder 2>/dev/null || {
   sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
 }
 grep binder /proc/filesystems || true; ls -la /dev/binder* 2>/dev/null || true
+# The newest of these machines cannot run 32-bit programs, so the versions without them are used.
 # adb looks for phones at 5555 by itself and would then know this one twice.
 begin() {
   docker rm -f phone >/dev/null 2>&1; docker volume rm phone-data >/dev/null 2>&1

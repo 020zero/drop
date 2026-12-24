@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private var chosen: ValueCallback<Array<Uri>>? = null
     @Volatile private var shared = ""
     private lateinit var cover: View
+    private var engineVersion = 0
 
     @SuppressLint("SetJavaScriptEnabled") // only DROP's own pages are ever shown
     override fun onCreate(state: Bundle?) {
@@ -62,7 +63,8 @@ class MainActivity : Activity() {
         shared = linkIn(intent)
         // Phones get a new web engine several times a year. One without updates could not show the interface.
         val version = WebView.getCurrentWebViewPackage()
-        val old = (version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) < 111
+        engineVersion = version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0
+        val old = engineVersion < 111
         Engine.start(this) { problem ->
             if (problem != null) { say("$problem\n\n${getString(R.string.again)}"); cover.setOnClickListener { recreate() } }
             else if (!old) CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict") { web.loadUrl(Engine.address + "/") }
@@ -81,7 +83,13 @@ class MainActivity : Activity() {
         if (web.url != null && !Engine.alive) recreate() // Android may have ended the engine to get memory back
     }
 
-    override fun onStop() { visible = false; super.onStop() }
+    override fun onStop() { visible = false; super.onStop(); letGo() }
+
+    /**
+     * Every web engine borrows fonts from Google's services when it starts. Those before version 116 only give them back when memory
+     * is cleaned up, and until then Android would end DROP, with its downloads, whenever Google's services are updated.
+     */
+    private fun letGo() { if (engineVersion < 116) Runtime.getRuntime().gc() }
 
     override fun onDestroy() {
         (web.parent as? ViewGroup)?.removeView(web)
@@ -134,7 +142,10 @@ class MainActivity : Activity() {
     }
 
     private inner class Pages : WebViewClient() {
-        override fun onPageCommitVisible(view: WebView, url: String) { cover.visibility = View.GONE }
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            cover.visibility = View.GONE
+            view.postDelayed({ letGo() }, 5000)
+        }
 
         /** Android may end the web engine to get memory back. Downloads go on without it; the window opens anew. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
