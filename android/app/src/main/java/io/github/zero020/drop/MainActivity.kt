@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -21,6 +22,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
 
@@ -29,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var chosen: ValueCallback<Array<Uri>>? = null
     @Volatile private var shared = ""
+    private lateinit var cover: View
 
     @SuppressLint("SetJavaScriptEnabled") // only DROP's own pages are ever shown
     override fun onCreate(state: Bundle?) {
@@ -53,11 +56,19 @@ class MainActivity : Activity() {
                 WindowInsets.CONSUMED
             } else insets
         }
+        cover = layoutInflater.inflate(R.layout.cover, frame, false).also { frame.addView(it) }
         setContentView(frame)
         shared = linkIn(intent)
         CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict")
-        Engine.start(this) { problem -> if (problem == null) web.loadUrl(Engine.address + "/") else Toast.makeText(this, problem, Toast.LENGTH_LONG).show() }
+        Engine.start(this) { problem -> if (problem == null) web.loadUrl(Engine.address + "/") else say(problem) }
+        val version = WebView.getCurrentWebViewPackage()
+        if ((version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) < 111) {
+            say(getString(R.string.old_web))
+            cover.setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${version?.packageName ?: "com.google.android.webview"}"))) } }
+        } else cover.postDelayed({ if (Engine.unpacking) say(getString(R.string.first_start)) }, 1200)
     }
+
+    private fun say(what: String) { cover.findViewById<TextView>(R.id.about).text = what }
 
     override fun onStart() { super.onStart(); visible = true }
     override fun onStop() { visible = false; super.onStop() }
@@ -107,6 +118,8 @@ class MainActivity : Activity() {
     }
 
     private inner class Pages : WebViewClient() {
+        override fun onPageCommitVisible(view: WebView, url: String) { cover.visibility = View.GONE }
+
         /** Android may end the web engine to get memory back. Downloads go on without it; the window opens anew. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.w("drop", "the web engine ended")

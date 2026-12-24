@@ -28,6 +28,8 @@ object Engine {
     val address get() = "http://127.0.0.1:$port"
     val cookie get() = "$COOKIE=$key"
 
+    /** True during the first start of every installed version. */
+    @Volatile var unpacking = false; private set
     private var process: Process? = null
     private var starting = false
     private val waiting = mutableListOf<(String?) -> Unit>()
@@ -93,10 +95,12 @@ object Engine {
         val root = File(app.noBackupFilesDir, "engine")
         val home = File(root, "$stamp")
         if (home.isDirectory) return home
+        unpacking = true
         root.deleteRecursively()
         val half = File(root, "half").apply { mkdirs() }
         app.assets.open("engine.zip").use { extract(it, half) }
         check(half.renameTo(home)) { "The engine could not be unpacked" }
+        unpacking = false
         return home
     }
 

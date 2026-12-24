@@ -1,0 +1,8 @@
+<resources>
+    <style name="Drop" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">#C5FA75</item>
+        <item name="android:windowSplashScreenBackground">@color/night</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_dot</item>
+    </style>
+</resources>

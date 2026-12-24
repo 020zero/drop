@@ -1,3 +1,5 @@
 <resources>
     <string name="name">DROP</string>
+    <string name="first_start">Getting ready. Only the first start takes this long.</string>
+    <string name="old_web">DROP needs a newer version of Android System WebView. Tap here to update it.</string>
 </resources>

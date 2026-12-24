@@ -1,0 +1,95 @@
+/*
+ * The app around the links: what happens when it is closed, out of sight, asked to stop, or used with the phone's own files.
+ * node android/test/app.mjs <folder for results> [part of a name]
+ */
+import { execFileSync } from "node:child_process";
+import { APP, adb, choose, close, inspect, nodes, pasted, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
+
+const only = (process.argv[3] ?? "").toLowerCase();
+const FILM = "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4"; // ten minutes, 64 MB
+const SMALL = "https://archive.org/details/testmp3testfile";
+const row = (page) => page.locator("li", { has: page.getByRole("button", { name: /^(Cancel|Retry|Delete) / }) }).first();
+const text = async (page) => (await row(page).innerText()).replace(/\s+/g, " ").slice(0, 120);
+const press = (page) => page.locator("form button[type=submit]").click();
+const downloads = () => shell("ls -1 /sdcard/Download/ 2>/dev/null").split("\n").filter(Boolean);
+const processes = () => shell("ps -A -o PID,ARGS").split("\n").filter((line) => line.includes("libdrop_")).map((line) => line.trim().slice(0, 150));
+let page;
+
+const CASES = {
+  "a link shared while the app is closed": async () => { page = await start(share(SMALL)); await pasted(page, SMALL); await press(page); return inspect(await saved(page)); },
+  "other apps get nothing": async () => {
+    const port = shell("cat /proc/net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[1]?.startsWith("0100007F:") && l[3] === "0A").map((l) => parseInt(l[1].split(":")[1], 16));
+    const answers = port.map((p) => `${p}: ${execFileSync("adb", ["shell", `printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | nc -w 3 127.0.0.1 ${p} | head -1`], { encoding: "utf8" }).trim()}`);
+    if (!answers.some((a) => a.includes("403")) || answers.some((a) => a.includes(" 200"))) throw new Error(answers.join(", ") || "no open port was found");
+    return answers.join(", ");
+  },
+  "cancel and retry": async () => {
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4" });
+    quiet(); const before = downloads().length;
+    await press(page);
+    await page.getByRole("button", { name: /^Cancel / }).first().waitFor(); await wait(2500);
+    const at = await text(page);
+    await page.getByRole("button", { name: /^Cancel / }).first().click();
+    await page.getByRole("button", { name: /^Retry / }).first().waitFor(); await wait(2500);
+    const stopped = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
+    if (downloads().length !== before || left.length) throw new Error(`still busy: ${left.join(" ; ")}`);
+    await page.getByRole("button", { name: /^Retry / }).first().click();
+    return `at "${at}" cancelled: "${stopped}", then ${inspect(await saved(page))}`;
+  },
+  "in the background, with a notification": async () => {
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Audio", format: "MP3" });
+    quiet(); const begin = Date.now();
+    await press(page); await wait(1500);
+    shell("input keyevent HOME"); await wait(1000);
+    shell("cmd statusbar expand-notifications"); await wait(2500);
+    const seen = nodes().filter((n) => n.app === "com.android.systemui").map((n) => n.text).filter(Boolean).join(" | ").slice(0, 200); shot("notification");
+    shell("cmd statusbar collapse");
+    const file = await saved(null, 240_000); const took = seconds(begin);
+    await wait(1500); shell("cmd statusbar expand-notifications"); await wait(2000);
+    const after = words().slice(0, 200); shot("notification-done"); shell("cmd statusbar collapse");
+    return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
+  },
+  "cancelled from the notification": async () => {
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4", quality: "144p|^180p|^360p" }).catch(() => undefined);
+    quiet(); const before = downloads().length;
+    await press(page); await wait(2000);
+    shell("input keyevent HOME"); await wait(800); shell("cmd statusbar expand-notifications"); await wait(2000);
+    if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel: ${words().slice(0, 200)}`);
+    await wait(4000); shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1500);
+    const now = await text(page); const left = processes().filter((p) => p.includes("worker.py") || p.includes("ffmpeg"));
+    if (!/cancelled/i.test(now) || left.length || downloads().length !== before) throw new Error(`${now} ; ${left.join(" ; ")}`);
+    return now;
+  },
+  "a video from the phone to MP3": async () => {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "12", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-b:v", "16M", "-c:a", "aac", "-ac", "2", "phone.mp4"]);
+    adb("push", "phone.mp4", "/sdcard/Movies/phone.mp4"); shell("content call --method scan_volume --uri content://media --arg external_primary");
+    await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); shot("picker");
+    if (!await tap(/^phone(\.mp4)?$/, 15_000)) throw new Error(`the file is not offered: ${words().slice(0, 300)}`);
+    await page.locator("form button[type=submit]").waitFor({ timeout: 60_000 }); await choose(page, { mode: "Audio", format: "MP3" });
+    quiet(); const begin = Date.now(); await press(page); const file = await saved(page);
+    const sound = `${inspect(file)} after ${seconds(begin)} s`;
+    await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); await tap(/^phone(\.mp4)?$/, 15_000);
+    await page.locator("form button[type=submit]").waitFor({ timeout: 60_000 }); await choose(page, { mode: "Video", format: "MP4", quality: "480p" });
+    quiet(); const again = Date.now(); await press(page);
+    return `${sound} ; ${inspect(await saved(page))} after ${seconds(again)} s`;
+  },
+  "nothing keeps running after the app was closed": async () => {
+    const before = processes(); shell(`am force-stop ${APP}`); await wait(2500);
+    const after = processes(); if (after.length) throw new Error(after.join(" ; "));
+    return `${before.length} processes before, none afterwards`;
+  },
+};
+
+let bad = 0;
+if (only) page = await start();
+for (const [name, work] of Object.entries(CASES)) {
+  if (!name.toLowerCase().includes(only)) continue;
+  try { console.log(`OK  ${name} | ${await work()}`); } catch (problem) {
+    bad += 1;
+    console.log(`NO  ${name} | ${String(problem.message).split("\n").slice(0, 2).join(" ").slice(0, 400)}`);
+    shot(`${name}-problem`);
+    shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`);
+  }
+}
+await close();
+process.exit(bad ? 1 : 0);

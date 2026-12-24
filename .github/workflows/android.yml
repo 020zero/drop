@@ -118,10 +118,13 @@ jobs:
         with: { name: "apk-${{ matrix.abi }}", path: "android/app/build/outputs/apk/debug/*.apk", retention-days: 14 }
 
   emulator:
-    name: Real links on an emulator
+    name: Android API ${{ matrix.api }}, ${{ matrix.test }}
     needs: app
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ api: 34, test: links }, { api: 36, test: app }, { api: 34, test: app }, { api: 29, test: engine }] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -134,17 +137,18 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start an Android phone
-        run: bash web/phone/emulator.sh 34 google_apis
+        run: bash web/phone/emulator.sh ${{ matrix.api }} google_apis
       - name: Install and use the app
         run: |
           adb install apk/*.apk
-          node android/test/links.mjs results
+          adb shell dumpsys package com.google.android.webview | grep versionName | head -1
+          node android/test/${{ matrix.test }}.mjs results
       - name: YouTube's script
-        if: always()
+        if: always() && matrix.test == 'links'
         run: bash android/test/scripts.sh
       - name: Logs
         if: always()
-        run: adb logcat -d -s drop:V AndroidRuntime:E chromium:W | tail -150
+        run: adb logcat -d -s drop:V AndroidRuntime:E chromium:W ActivityManager:W | tail -150
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: results, path: "results/*.png", retention-days: 14 }
+        with: { name: "results-${{ matrix.api }}-${{ matrix.test }}", path: "results/*.png", retention-days: 14 }
