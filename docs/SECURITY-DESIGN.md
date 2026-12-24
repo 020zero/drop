@@ -34,7 +34,7 @@ Workers run as your Windows user. They are separated from the server, but they a
 
 [The website](WEBSITE.md) has no server that could be attacked through a link. The visitor's browser makes the requests, so they cannot reach DROP's or anyone else's internal network from outside, and browsers do not let the page read a site that has not allowed it.
 
-- Links are still checked, also after redirects, so that a link cannot make the browser talk to devices in the visitor's own network. A browser does not tell a page which address a name leads to, so a public name that points to a private address is not recognised. Reading an answer from there would still need that device's permission, and current Chrome and Firefox ask the visitor first.
+- A link to a private address is refused before anything is requested. A browser follows redirects by itself and only reports where they ended. DROP then throws away an answer from a private address, but it cannot prevent the request, and it does not see the stops in between. Nor does a browser say which address a name leads to. What protects devices in the visitor's network in these cases is the browser: a page can only read an answer that the device allows it to read, and current Chrome and Firefox ask the visitor before a public page reaches the local network.
 - Files are recognised by their content, with limits on size and time. They are opened in a worker that is closed afterwards, inside the browser's own sandbox.
 - No cookies are sent along. Names and titles from other sites are only ever shown as text, and are cleaned before they become file names.
 

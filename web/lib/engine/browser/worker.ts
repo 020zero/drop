@@ -1,9 +1,9 @@
 import type { Codec, Entry, Media } from "../../types";
 import { choose } from "./choose";
 import { convert, frameAt, peek, readMedia, videoCodecs } from "./codecs";
-import { audioArgs, bridgeArgs, gifArgs, videoArgs, withFfmpeg } from "./ffmpeg";
+import { audioArgs, bridgeArgs, gifArgs, missing, videoArgs, withFfmpeg } from "./ffmpeg";
 import { find, SHORT, type Found, type Item } from "./links";
-import { download, Failed, get, headOf, sniff } from "./net";
+import { download, Failed, get, headOf, sniff, whole } from "./net";
 import { gifTiming, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
 import { factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
 import { zip } from "./zip";
@@ -81,7 +81,8 @@ async function still(url: string | null, within: number, most = 12 * 1024 * 1024
     const signal = AbortSignal.timeout(within);
     const response = await get(url, signal);
     if (!response.ok || Number(response.headers.get("content-length")) > most) { void response.body?.cancel(); return null; }
-    const blob = await response.blob();
+    const blob = await whole(response, most);
+    if (!blob) return null;
     const type = pictureType(await headOf(blob));
     return type && type !== "heic" ? new Blob([blob], { type: type === "jpg" ? "image/jpeg" : `image/${type}` }) : null;
   } catch {
@@ -104,15 +105,19 @@ async function look(found: Found): Promise<{ media: Media; thumbs: (Blob | null)
 
   const moving = one.kind === "video" || (one.kind === "gif" && one.variants[0].video);
   // Some sites do not say how long or large a file is. Its first part usually does.
+  // Theora is left out, because the reader does not know it and would report a video without a picture.
+  const sample = one.variants.find((variant) => variant.ext !== "ogv");
   const [seen, preview] = await Promise.all([
-    (moving || one.kind === "audio") && (!one.duration || (moving && !one.height)) ? peek(one.variants[0].url, 5000) : null,
+    sample && (moving || one.kind === "audio") && (!one.duration || (moving && !one.height)) ? peek(sample.url, 5000) : null,
     small(one, one.kind === "image" ? 8000 : PREVIEW_WITHIN),
   ]);
   if (seen) {
     const { facts, tags } = seen;
     Object.assign(one, { duration: facts.duration, width: facts.width || one.width, height: facts.height || one.height });
-    for (const variant of one.variants) { variant.height ??= facts.vcodec ? shortSide(facts) : null; variant.fps ??= facts.fps; variant.codec ??= facts.vcodec; if (!facts.acodec) variant.sound = false; if (!facts.vcodec) variant.video = false; }
-    if (!facts.vcodec) one.kind = "audio";
+    sample!.height ??= facts.vcodec ? shortSide(facts) : null; sample!.fps ??= facts.fps; sample!.codec ??= facts.vcodec;
+    if (!facts.acodec) sample!.sound = false;
+    if (!facts.vcodec) sample!.video = false;
+    if (!one.variants.some((variant) => variant.video)) one.kind = "audio";
     if (one.kind === "gif" && (facts.duration ?? 0) > SHORT) one.kind = "video";
     if (found.site === new URL(found.url).hostname.replace(/^www\./, "") && tags.title) { base.title = one.title = tags.title; base.uploader ??= tags.artist ?? null; }
   }
@@ -178,11 +183,25 @@ async function picture(ask: Making): Promise<Made> {
   return { files: [{ name: `${name}.${ext}`, blob: done, kind: "media" }], warnings: [] };
 }
 
+/** What players accept as a cover. */
+const COVER = /jpeg|png/;
+const asJpeg = async (picture: Blob): Promise<Blob> => {
+  try {
+    const bitmap = await createImageBitmap(picture);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+    return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+  } catch {
+    return picture; // FFmpeg can still convert it
+  }
+};
+
 type Making = Extract<Ask, { type: "make" }> & { facts: Facts };
 
 async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
   const ask: Making = { ...asked, facts: asked.facts ?? (await read(asked.file)).facts };
-  const { file, facts, options, scratch, about } = ask;
+  const { file, facts, options, scratch } = ask;
+  const about = options.mode === "audio" && ask.about?.cover && !COVER.test(ask.about.cover.type) ? { ...ask.about, cover: await asJpeg(ask.about.cover) } : ask.about;
   if (options.mode === "image") return picture(ask);
   if (options.mode === "video" && !facts.vcodec) throw new Refused("There is no video in this.");
   const began = performance.now();
@@ -218,15 +237,17 @@ async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
       if (seen) result = await convert(copy, { ...seen.facts, videoRate: null }, { ...options, trim_start: null, trim_end: null }, scratch, (part) => onProgress(0.5 + part / 2), about);
     }
   }
-  result ??= await withFfmpeg(file, report, async (run, _log, core) => {
+  result ??= await withFfmpeg(file, report, async (run, log, core) => {
     if (options.container === "gif") {
       const { palette, paint } = gifArgs(facts, options);
       if (palette) core.FS.writeFile("/palette.png", new Uint8Array(await run(palette, "/colours.png")!.arrayBuffer()));
       return { blob: run(paint, "/out.gif", onProgress)!, ext: "gif" };
     }
+    if (about) run(["-i", "/in/source"]);
+    const known = missing(about, about ? log() : "");
     const cover = options.mode === "audio" && options.embed_cover !== false && ["mp3", "m4a", "flac"].includes(options.container) && !facts.cover ? about?.cover : null;
     if (cover) core.FS.writeFile("/cover.jpg", new Uint8Array(await cover.arrayBuffer()));
-    const { args, ext } = options.mode === "audio" ? audioArgs(facts, options, about, Boolean(cover)) : { args: videoArgs(facts, options, about), ext: options.container };
+    const { args, ext } = options.mode === "audio" ? audioArgs(facts, options, known, cover ? (COVER.test(cover.type) ? "copy" : "encode") : null) : { args: videoArgs(facts, options, known), ext: options.container };
     return { blob: run(args, `/out.${ext}`, onProgress)!, ext };
   });
 
@@ -237,7 +258,7 @@ async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
   const files: Made["files"] = [{ name: name.toLowerCase() === file.name.toLowerCase() ? `${base} - converted.${result.ext}` : name, blob: result.blob, kind: "media" }];
   if (options.thumbnail) {
     const cover = (await readMedia(file).catch(() => null))?.tags.images?.[0];
-    const linked = about?.cover;
+    const linked = ask.about?.cover;
     if (!cover && linked) files.push({ name: `${base}.${linked.type.split("/")[1].replace("jpeg", "jpg")}`, blob: linked, kind: "thumbnail" });
     if (cover) files.push({ name: `${base}.${cover.mimeType.split("/")[1].replace("jpeg", "jpg")}`, blob: new Blob([cover.data as Uint8Array<ArrayBuffer>], { type: cover.mimeType }), kind: "thumbnail" });
   }

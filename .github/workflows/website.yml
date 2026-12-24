@@ -5,8 +5,7 @@ on:
   push:
     branches: [main]
     paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]
-  pull_request:
-    paths: ["web/**", ".github/workflows/website.yml", "LICENSE"]
+  pull_request: # always, because main only accepts changes that this has checked
   workflow_dispatch:
 
 permissions:
@@ -47,7 +46,7 @@ jobs:
           list='["chrome","firefox","webkit"]'
           sources() { gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '[.tree[] | select(.path == "web" or .path == "LICENSE") | .sha] | join(" ")'; }
           here=$(git rev-parse HEAD:LICENSE HEAD:web | paste -sd ' ')
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/website.yml/runs?event=pull_request&status=success&per_page=20" \
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/website.yml/runs?event=pull_request&status=completed&per_page=50" \
             --jq '.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY) | "\(.id) \(.head_sha)"' || true)
           while read -r run commit; do
             [ -n "$run" ] && [ "$(sources "$commit")" = "$here" ] || continue
@@ -87,6 +86,17 @@ jobs:
         working-directory: web
       - run: npx playwright test --config playwright.site.config.ts --project ${{ matrix.browser }}
         working-directory: web
+
+  # The one check that main asks for. The list of browsers can change, but this always gives an answer.
+  ready:
+    name: Website ready
+    if: always()
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$BUILD $TESTS" = "success success"
+        env: { BUILD: "${{ needs.build.result }}", TESTS: "${{ needs.test.result }}" }
 
   publish:
     name: Publish

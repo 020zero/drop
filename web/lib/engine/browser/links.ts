@@ -1,7 +1,7 @@
 import { keepsOut } from "../../sites";
 import type { ItemKind } from "../../types";
 import { bytes } from "../../format";
-import { Failed, get, keepsPagesOut, MOST, publicUrl, refusal, sniff } from "./net";
+import { Failed, get, keepsPagesOut, MOST, publicUrl, refusal, sniff, whole } from "./net";
 import { Refused } from "./plan";
 
 /*
@@ -15,6 +15,8 @@ export interface Item {
   kind: ItemKind; title: string; duration: number | null; width: number | null; height: number | null;
   /** A small preview, and the picture to save as thumbnail or cover. */
   thumb: string | null; picture: string | null; variants: Variant[];
+  /** What it is called on its site, which stays the same when the list around it changes. */
+  key?: string;
   /** Its name says more than its place in the list. */
   named?: boolean;
 }
@@ -57,10 +59,13 @@ const file = (url: string, ext: string, rest: Partial<Variant> = {}): Variant =>
 };
 const item = (kind: ItemKind, title: string, variants: Variant[], rest: Partial<Item> = {}): Item => ({ kind, title, duration: null, width: null, height: null, thumb: null, picture: null, variants, ...rest });
 
+/** Even the description of an item with thousands of files stays far below this. */
+const MOST_JSON = 30 * 1024 ** 2;
+
 async function json(url: string, signal: AbortSignal): Promise<Any> {
   const response = await get(url, signal);
   if (!response.ok) { void response.body?.cancel(); throw refusal(response.status, new URL(url).hostname); }
-  try { return await response.json(); } catch (error) { if (signal.aborted) throw error; throw new Failed(`${new URL(url).hostname} sent an answer that DROP does not understand.`); }
+  try { return JSON.parse(await (await whole(response, MOST_JSON))!.text()); } catch (error) { if (signal.aborted) throw error; throw new Failed(`${new URL(url).hostname} sent an answer that DROP does not understand.`); }
 }
 
 type Reader = (url: URL, signal: AbortSignal) => Promise<Omit<Found, "url" | "total"> & { total?: number } | null>;
@@ -87,7 +92,7 @@ function commonsItem(page: Any): Item | null {
       video: type[1] === "video", height: type[1] === "video" ? Math.min(number(copy.height) ?? 0, number(copy.width) ?? Infinity) || null : null, original: false, codec: /vp9/.test(copy.type) ? "vp9" : /av01/.test(copy.type) ? "av1" : /vp8/.test(copy.type) ? "vp8" : null,
     }));
   }
-  return item(kind, title, variants, { ...size, picture: kind === "audio" ? null : picture, thumb: kind === "audio" ? null : size.thumb, named: true });
+  return item(kind, title, variants, { ...size, picture: kind === "audio" ? null : picture, thumb: kind === "audio" ? null : size.thumb, named: true, key: name });
 }
 
 const commons: Reader = async (url, signal) => {
@@ -149,7 +154,7 @@ const archive: Reader = async (url, signal) => {
       size: number(entry.size), height: kind === "video" ? Math.min(number(entry.height) ?? 0, number(entry.width) ?? Infinity) || null : null, original: entry.source === "original", codec: /h\.?264/i.test(entry.format) ? "h264" : null,
     }));
     return item(kind === "image" && extension(name) === "gif" ? "gif" : kind, plain(first.title) ?? name.split("/").pop()!.replace(/\.\w+$/, ""), variants, {
-      duration: seconds(first.length) ?? seconds(best.length), width: number(best.width), height: number(best.height), named: true,
+      duration: seconds(first.length) ?? seconds(best.length), width: number(best.width), height: number(best.height), named: true, key: name,
       ...(kind === "image" ? { thumb: (number(first.size) ?? 1e9) < 1.5e6 ? at(name) : null } : kind === "video" ? { thumb: entries.length && groups.size > 1 ? null : thumb, picture: groups.size > 1 ? null : thumb } : { thumb, picture }),
     });
   });
@@ -188,7 +193,7 @@ const bluesky: Reader = async (url, signal) => {
   const items: Item[] = [];
   for (const [i, picture] of (embed?.images ?? embed?.items ?? []).entries()) {
     const ext = String(picture.image?.mimeType).split("/")[1]?.replace("jpeg", "jpg");
-    if (picture.image?.ref && IMAGE.has(ext)) items.push(item("image", plain(picture.alt) ?? title, [file(blob(picture.image), ext, { size: number(picture.image.size) })], { width: number(picture.aspectRatio?.width), height: number(picture.aspectRatio?.height), thumb: null })); // its preview server does not let web pages in
+    if (picture.image?.ref && IMAGE.has(ext)) items.push(item("image", plain(picture.alt) ?? title, [file(blob(picture.image), ext, { size: number(picture.image.size) })], { width: number(picture.aspectRatio?.width), height: number(picture.aspectRatio?.height), thumb: null, key: String(picture.image.ref.$link) })); // its preview server does not let web pages in
   }
   if (embed?.video?.ref) {
     const { width, height } = embed.aspectRatio ?? {};
@@ -218,7 +223,7 @@ const mastodon: Reader = async (url, signal) => {
     const [frames, per] = String(rate ?? "").split("/").map(Number);
     const still = media.preview_url && media.preview_url !== media.url ? safe(media.preview_url) : null;
     return [item(kind === "image" && ext === "gif" ? "gif" : clip, plain(media.description) ?? title, [file(link, ext, { height: kind === "image" || kind === "audio" ? null : Math.min(number(width) ?? 0, number(height) ?? 0) || null, fps: kind === "image" ? null : number(frames / (per || 1)), sound: kind === "video" || kind === "audio" })],
-      { duration: number(duration), width: number(width), height: number(height), thumb: still, picture: kind === "image" ? null : still })];
+      { duration: number(duration), width: number(width), height: number(height), thumb: still, picture: kind === "image" ? null : still, key: String(media.id ?? media.url) })];
   });
   if (!items.length) throw new Refused("This post has no video, sound or pictures.");
   return { site: "Mastodon", title, uploader: plain(status.account?.display_name || status.account?.acct, 60), items, post: items.length > 1, note: null };
@@ -305,7 +310,7 @@ export async function find(link: string, signal: AbortSignal): Promise<Found> {
   if (shut) throw new Refused(`${shut} does not let DROP read its media.`);
   for (const read of [commons, archive, bluesky, mastodon, peertube, direct]) {
     const found = await read(url, signal).catch((error) => { throw error instanceof TypeError && !signal.aborted ? new Failed(`${url.hostname} sent an answer that DROP does not understand.`) : error; });
-    if (found) found.note ??= manageable(found.items);
+    if (found) found.note = [found.note, manageable(found.items)].filter(Boolean).join(" ") || null;
     if (found) return { ...found, url: url.href, total: found.total ?? found.items.length };
   }
   throw new Refused("There is no media behind this link.");

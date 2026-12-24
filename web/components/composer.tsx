@@ -291,8 +291,9 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     const before = { text, source, draft, picked, usual: usual.current };
     work.current?.abort();
     const sent = add(items, options);
-    // The row is already in the queue, so the form is free for the next link.
-    setText("");
+    // The row is already in the queue, so the form is free for the next link. What this page cannot read stays, with the way to the app.
+    const left = media ? "" : closed.join("\n");
+    setText(left);
     setSource({ state: "empty" });
     setSubmitError(null);
     setOpen(false);
@@ -302,7 +303,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
       await sent;
     } catch (error) {
       setSubmitError(messageOf(error));
-      if (field.current?.value) return; // something new is there by now
+      if ((field.current?.value ?? "") !== left) return; // something new is there by now
       restored.current = single;
       usual.current = before.usual;
       setText(before.text);

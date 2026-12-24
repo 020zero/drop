@@ -86,6 +86,20 @@ export function sniff(head: Uint8Array): Kind | null {
   return null;
 }
 
+/** The whole answer, unless it is larger than expected. Announced sizes may be missing or wrong, so what arrives is counted. */
+export async function whole(response: Response, most: number): Promise<Blob | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    size += next.value.length;
+    if (size > most) { void reader.cancel().catch(() => undefined); return null; }
+    parts.push(next.value);
+  }
+  return new Blob(parts);
+}
+
 export const headOf = async (file: Blob) => new Uint8Array(await file.slice(0, 256).arrayBuffer());
 
 interface Access { truncate: (size: number) => void; write: (data: Uint8Array, options: { at: number }) => number; flush: () => void; close: () => void }
@@ -138,12 +152,14 @@ export async function download(link: string, scratch: string, report: (progress:
       if (next.done) break;
       if (!what && start.length < 256) { // decide before a wrong file has been fetched in full
         start = new Uint8Array([...start, ...next.value.subarray(0, 256)]);
-        what = sniff(start);
+        if (start.length >= 256) what = sniff(start); // less could mistake a video for a recording
         if (!what && start.length >= 256) throw new Refused(`${hostname} did not send a video, sound or picture that DROP knows.`);
       }
       if (received + next.value.length > most) throw disk ? tooLarge : new Refused(NO_ROOM);
       if (disk) {
-        try { disk.access.write(next.value, { at: received }); } catch { throw new Refused(NO_ROOM); }
+        let written = 0; // it may take only a part, without an error
+        try { while (written < next.value.length) { const more = disk.access.write(next.value.subarray(written), { at: received + written }); if (!more) break; written += more; } } catch { /* full */ }
+        if (written < next.value.length) throw new Refused(NO_ROOM);
       } else parts.push(next.value);
       received += next.value.length;
       const now = performance.now();
@@ -153,6 +169,7 @@ export async function download(link: string, scratch: string, report: (progress:
         report({ phase: "downloading", percent: total ? Math.min(99.9, (received / total) * 100) : null, received, total: total ?? undefined, speed, eta: speed && total ? Math.max(0, (total - received) / speed) : null });
       }
     }
+    what ??= sniff(start); // a very small file
     if (!what) throw new Refused(received ? `${hostname} did not send a video, sound or picture that DROP knows.` : `${hostname} sent an empty file.`);
     disk?.access.flush();
   } catch (error) {

@@ -14,7 +14,7 @@ const NOWHERE: [RegExp, string][] = [
 
 const find = (link: string, list: [RegExp, string][]) => {
   let host: string;
-  try { host = new URL(link.includes("://") ? link : `https://${link}`).hostname; } catch { return null; }
+  try { host = new URL(link.includes("://") ? link : `https://${link}`).hostname.replace(/\.$/, ""); } catch { return null; }
   return list.find(([pattern]) => pattern.test(host))?.[1] ?? null;
 };
 /** The name of a site that needs DROP on a computer, or null. */

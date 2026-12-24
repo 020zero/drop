@@ -3,6 +3,7 @@ import type { Codec, Job, JobItem, JobOptions, Media } from "../../types";
 import { ApiError, type Engine, type Listener } from "../types";
 import { suited } from "./choose";
 import type { Found } from "./links";
+import { MOST_IN_ZIP } from "./zip";
 import { safeName, type Answer, type Ask, type Facts, type Progress } from "./plan";
 
 /*
@@ -116,14 +117,18 @@ export function browserEngine(): Engine {
       return made;
     });
 
-    const lookUp = async (linked: Linked) => {
+    /** picks point at items of the old list, which may have changed since. They move along with what was chosen, and 0 is gone. */
+    const lookUp = async (linked: Linked, picks: number[]) => {
+      const before = linked.found?.items;
       const { found } = await once({ type: "find", link: linked.url, preview: false, codecs: ["h264"] }, "found");
       Object.assign(linked, { found, at: Date.now() });
+      const alone = before?.length === 1 && found.items.length === 1;
+      if (before && !alone) picks.forEach((pick, i) => { const key = before[pick - 1]?.key; picks[i] = key ? found.items.findIndex((item) => item.key === key) + 1 : 0; });
       return found;
     };
 
     const follow = async (linked: Linked): Promise<{ files: Output[]; warnings: string[] }> => {
-      if (!linked.found || Date.now() - linked.at > FRESH_FOR) await network(async () => { show({ phase: "starting", percent: null }); await lookUp(linked); update(entry, { status: "queued", progress: null }); });
+      if (!linked.found || Date.now() - linked.at > FRESH_FOR) await network(async () => { show({ phase: "starting", percent: null }); await lookUp(linked, linked.picks ?? []); update(entry, { status: "queued", progress: null }); });
       const found = linked.found!;
       if (!linked.picks) update(entry, { title: found.title, uploader: found.uploader, site: found.site, duration: found.items.length === 1 ? found.items[0].duration : null });
       const picks = linked.picks ?? suited(found.items, options.mode, options.frame_at != null);
@@ -131,10 +136,11 @@ export function browserEngine(): Engine {
       const files: Output[] = [];
       const warnings: string[] = [];
       let problem: unknown = null;
-      for (const [i, pick] of picks.entries()) {
+      let size = 0;
+      for (let i = 0; i < picks.length; i++) {
         const many = picks.length > 1;
         const place = many ? { item: i + 1, count: picks.length } : {};
-        const item = () => linked.found!.items[pick - 1];
+        const item = () => linked.found!.items[picks[i] - 1];
         const name = many ? `${entry.job.title.slice(0, 80).replace(/…$/, "")} - ${String(i + 1).padStart(2, "0")}${item()?.named ? ` ${item().title}` : ""}` : entry.job.title.replace(/…$/, "");
         try {
           const got = await network(async () => {
@@ -142,11 +148,13 @@ export function browserEngine(): Engine {
             try { return (await bring()).got; } catch (error) {
               // The address may just have run out. Ask the site for a new one, once.
               if (!(error instanceof ApiError) || error.code !== "expired" || Date.now() - linked.at < 5000) throw error;
-              await lookUp(linked);
+              await lookUp(linked, picks);
               return (await bring()).got;
             }
           });
           alive();
+          size += got.name ? got.file.size : 0;
+          if (many && size > MOST_IN_ZIP) { warnings.push(`${picks.length - i} of ${picks.length} did not fit into one ZIP. Select fewer at a time.`); break; }
           if (got.name) {
             files.push({ name: got.name, blob: got.file, kind: "media" });
             if (options.thumbnail && got.cover) files.push({ name: got.name.replace(/\.\w+$/, `.${got.cover.type.split("/")[1].replace("jpeg", "jpg")}`), blob: got.cover, kind: "thumbnail" });
@@ -154,6 +162,8 @@ export function browserEngine(): Engine {
             const loaded = entry.scratch.at(-1)!;
             const how = options.mode === "image" && options.container === "original" && options.frame_at == null ? { ...options, container: ["jpg", "png", "webp"].includes(got.ext) ? got.ext : "png" } : options;
             const made = await convert(new File([got.file], `source.${got.ext}`), null, how, name, { place, about: { title: many ? item()?.title ?? null : entry.job.title, artist: found.uploader, cover: got.cover } });
+            size += made.files.reduce((sum, one) => sum + one.blob.size, 0);
+            if (many && size > MOST_IN_ZIP) { warnings.push(`${picks.length - i} of ${picks.length} did not fit into one ZIP. Select fewer at a time.`); break; }
             files.push(...made.files);
             warnings.push(...made.warnings);
             wipe([loaded]); // only the result is needed from here on
@@ -199,12 +209,22 @@ export function browserEngine(): Engine {
     if (!entry) throw new ApiError("gone", "This file is no longer here. Add it again.");
     return entry;
   };
+  /** Previews that nothing shows any more. */
+  const release = (thumbs: (string | null)[]) => {
+    const used = new Set([...[...sources.values()].flatMap((source) => source.thumbs), ...[...entries.values()].map((entry) => entry.thumb)]);
+    for (const thumb of thumbs) if (thumb && !used.has(thumb)) URL.revokeObjectURL(thumb);
+  };
+  /** The form asks for a link again after ten minutes, so what was read before that is not needed. The last few may still be on screen. */
+  const tidy = () => {
+    for (const [id, { at, local, thumbs }] of [...sources].filter(([, source]) => !source.local).slice(0, -5)) if (!local && Date.now() - at > 2 * FRESH_FOR) { sources.delete(id); release(thumbs); }
+  };
   const drop = (id: string) => {
     const entry = entries.get(id);
     if (!entry) return;
     stop(entry);
     forgetFiles(entry);
     entries.delete(id);
+    release([entry.thumb]);
   };
 
   if (typeof window !== "undefined") {
@@ -245,6 +265,7 @@ export function browserEngine(): Engine {
     probe: async (url, signal) => {
       const answer = await quick({ type: "find", link: url, preview: true, codecs }, "found", signal);
       codecs = answer.codecs;
+      tidy();
       const id = `local-${tab}-${++count}`;
       sources.set(id, { local: null, found: answer.found, at: Date.now(), thumbs: answer.thumbs.map((thumb) => thumb && URL.createObjectURL(thumb)) });
       return { ...answer.media, probe_id: id, local: { codecs, play: null } };
@@ -284,7 +305,7 @@ export function browserEngine(): Engine {
         const one = found && (item.picks?.length === 1 ? found.items[item.picks[0] - 1] : found.items.length === 1 ? found.items[0] : null);
         const thumb = item.picks ? thumbs[item.picks[0] - 1] ?? null : thumbs[0] ?? null;
         return {
-          local, linked: local ? null : { url: found?.url ?? item.url!, found, at: source?.at ?? 0, picks: item.picks ?? (found ? found.items.map((_, i) => i + 1) : null) }, thumb, urls: [], zip: null, run: null, scratch: [],
+          local, linked: local ? null : { url: found?.url ?? item.url!, found, at: source?.at ?? 0, picks: item.picks ? [...item.picks] : (found ? found.items.map((_, i) => i + 1) : null) }, thumb, urls: [], zip: null, run: null, scratch: [],
           job: {
             id: `local-${tab}-job-${++count}`, url: item.url ?? null, title: item.title ?? found?.title ?? item.url ?? "File", uploader: found?.uploader ?? null, site: found?.site ?? null, duration: local ? local.facts.duration : one?.duration ?? null, options: local ? usual(local.facts, options) : options,
             status: "queued", error_code: null, error_message: null, warnings: [], has_thumb: Boolean(thumb), files_available: false, created_at: now() + count / 1e6, finished_at: null, expires_at: null, files: [], progress: null,
@@ -292,6 +313,8 @@ export function browserEngine(): Engine {
         };
       });
       created.forEach((entry) => { entries.set(entry.job.id, entry); queueMicrotask(() => void run(entry)); });
+      // The form is empty now, and the jobs have the files.
+      for (const { upload_id: id } of items) if (id) { const thumbs = sources.get(id)?.thumbs ?? []; sources.delete(id); release(thumbs); }
       return { jobs: created.map((entry) => entry.job) };
     },
     cancel: async (id) => {

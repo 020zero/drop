@@ -101,7 +101,12 @@ export const bridgeArgs = (facts: Facts, options: JobOptions): string[] => [
   "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-map_metadata", options.embed_metadata === false ? "-1" : "0", "-f", "matroska",
 ];
 
-/** Title and name from the site, for a file that has none of its own. A file made by a camera or an app rarely has one. */
+/** Title and name from the site, for what the file does not say itself. */
+export function missing(about: About | undefined, log: string): About | undefined {
+  const own = log.split(/^\s*(Stream|Chapter)/m)[0];
+  const has = (tag: string) => new RegExp(`^\\s+${tag}\\s*:`, "mi").test(own);
+  return about && { ...about, title: has("title") ? null : about.title, artist: has("artist") ? null : about.artist };
+}
 const named = (options: JobOptions, about?: About) => options.embed_metadata === false ? [] : [...(about?.title ? ["-metadata", `title=${about.title}`] : []), ...(about?.artist ? ["-metadata", `artist=${about.artist}`] : [])];
 
 export function videoArgs(facts: Facts, options: JobOptions, about?: About): string[] {
@@ -118,8 +123,8 @@ export function videoArgs(facts: Facts, options: JobOptions, about?: About): str
   ];
 }
 
-/** cover: a picture at /cover.jpg to put into the file. */
-export function audioArgs(facts: Facts, options: JobOptions, about?: About, cover = false): { args: string[]; ext: string } {
+/** cover: a picture at /cover.jpg to put into the file. Players expect a JPG or PNG. */
+export function audioArgs(facts: Facts, options: JobOptions, about?: About, cover: "copy" | "encode" | null = null): { args: string[]; ext: string } {
   const plan = planAudio(facts, options);
   const encoder: Record<string, string[]> = {
     pcm: ["-c:a", plan.deep ? "pcm_s24le" : "pcm_s16le"], flac: ["-c:a", "flac", "-sample_fmt", plan.deep ? "s32" : "s16"],
@@ -129,7 +134,7 @@ export function audioArgs(facts: Facts, options: JobOptions, about?: About, cove
   const rate = plan.sampleRate ?? (options.normalize ? (plan.codec === "opus" ? 48_000 : Math.min(facts.sampleRate ?? 48_000, 48_000)) : null);
   const encode = plan.copy ? ["-c:a", "copy"] : [...(options.normalize ? ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"] : []), ...encoder[plan.codec], ...(rate ? ["-ar", String(rate)] : []), ...(plan.channels ? ["-ac", String(plan.channels)] : [])];
   const muxer: Record<string, string> = { m4a: "ipod", aac: "adts", mka: "matroska" };
-  return { ext: plan.ext, args: [...cut(options, facts), "-i", "/in/source", ...(cover ? ["-i", "/cover.jpg"] : []), "-map", "0:a:0", ...(cover ? ["-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"] : []), ...encode, "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...named(options, about), ...(plan.ext === "mp3" ? ["-id3v2_version", "3"] : []), "-f", muxer[plan.ext] ?? plan.ext] };
+  return { ext: plan.ext, args: [...cut(options, facts), "-i", "/in/source", ...(cover ? ["-i", "/cover.jpg"] : []), "-map", "0:a:0", ...(cover ? ["-map", "1:v:0", ...(cover === "copy" ? ["-c:v", "copy"] : ["-c:v", "mjpeg", "-pix_fmt", "yuvj420p"]), "-disposition:v:0", "attached_pic"] : []), ...encode, "-map_metadata", options.embed_metadata === false ? "-1" : "0", ...named(options, about), ...(plan.ext === "mp3" ? ["-id3v2_version", "3"] : []), "-f", muxer[plan.ext] ?? plan.ext] };
 }
 
 /** Two passes, because an animation needs its own palette to keep its colours. */

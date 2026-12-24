@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -350,6 +350,68 @@ test("an address that ran out is renewed", async ({ page, context }) => {
   expect([asked, old]).toEqual([2, 1]);
 });
 
+test("a list that changed meanwhile never swaps what was chosen", async ({ page, context }) => {
+  const entry = (name: string) => ({ title: `File:${name}`, videoinfo: [{ url: `https://upload.wikimedia.org/${name}`, thumburl: "https://upload.wikimedia.org/thumb.jpg", mime: "image/png", mediatype: "BITMAP", size: 1000, width: 1200, height: 800 }] });
+  let list = ["A.png", "B.png", "C.png"];
+  let shut = true;
+  const asked = await site(context, {
+    "commons.wikimedia.org/w/api.php": (route) => route.fulfill({ headers: OPEN, json: { query: { pages: list.map(entry) } } }),
+    "upload.wikimedia.org/": "photo.png", "upload.wikimedia.org/thumb.jpg": "plain.jpg",
+    "upload.wikimedia.org/B.png": (route) => shut ? route.fulfill({ status: 403, headers: OPEN, body: "expired" }) : route.fulfill({ headers: OPEN, contentType: "image/png", body: readFileSync(file("photo.png")) }),
+  });
+  await page.goto("");
+  await paste(page, "https://commons.wikimedia.org/wiki/Category:Ships");
+  await expect(page.locator("form")).toContainText("3 of 3 selected", { timeout: 20_000 });
+  await page.getByTitle("A", { exact: true }).click();
+  await page.getByTitle("C", { exact: true }).click();
+  await page.waitForTimeout(5200);
+  asked.length = 0;
+  list = ["B.png", "C.png", "D.png"];
+  await go(page);
+  await expect(queue(page).getByRole("button", { name: /^Retry/ })).toBeVisible({ timeout: 20_000 });
+  shut = false;
+  await save(page, () => queue(page).getByRole("button", { name: /^Retry/ }).click(), true);
+  const files = asked.filter((url) => /upload.*\/[A-D]\.png$/.test(url));
+  expect(files.length).toBeGreaterThan(1);
+  expect(files.every((url) => url.endsWith("/B.png"))).toBe(true);
+});
+
+test("a real GIF in a mixed post is saved as it is", async ({ page, context }) => {
+  const answers = post(media("image", "plain.jpg", { width: 1200, height: 800 }), media("image", "loop.gif", { width: 200, height: 120 }));
+  await site(context, { ...answers, "files.example/loop.gif": "loop.gif" });
+  await page.goto("");
+  await paste(page, POST);
+  await expect(page.locator("form")).toContainText("2 of 2 selected", { timeout: 20_000 });
+  await expect(page.getByLabel("Save every item as it is")).toBeChecked();
+  const files = unzip((await save(page)).path);
+  expect(files.map((f) => f.name.slice(-6))).toEqual(["01.jpg", "02.gif"]);
+  same(files[1].path, "loop.gif");
+});
+
+test("a recording keeps its own title when its volume is evened out", async ({ page, context }) => {
+  await site(context, { ...post({ ...media("audio", "tagged.mp3", { duration: 5 }), preview_url: "https://files.example/cover.webp" }), "files.example/tagged.mp3": "tagged.mp3", "files.example/cover.webp": "photo.webp" });
+  await page.goto("");
+  await paste(page, POST);
+  await ready(page);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByLabel(/^Even/).check();
+  const tags = (path: string) => (probe(path) as unknown as { format: { tags: Record<string, string> } }).format.tags;
+  expect(tags((await save(page)).path)).toMatchObject({ title: "A Test Song", artist: "Someone" });
+});
+
+test("a WEBP picture becomes a cover that players understand @every", async ({ page, context }) => {
+  test.skip(!existsSync(file("photo.webp")), "this FFmpeg cannot write WEBP");
+  await site(context, { ...post({ ...media("audio", "song.mp3", { duration: 5 }), preview_url: "https://files.example/cover.webp" }), "files.example/cover.webp": "photo.webp" });
+  await page.goto("");
+  await paste(page, POST);
+  await ready(page);
+  await pick(page, "Format", "M4A");
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByLabel(/^Even/).check();
+  const cover = probe((await save(page)).path).streams.find((s) => s.disposition.attached_pic);
+  expect(cover?.codec_name).toBe("mjpeg");
+});
+
 // -- the queue --------------------------------------------------------------------------
 
 test("a broken connection says so, and Retry finishes the job @every", async ({ page, context }) => {
@@ -421,8 +483,8 @@ test("a new link replaces one that is still being read", async ({ page, context 
 
 // -- sites that need the app ----------------------------------------------------------------
 
-for (const [name, link] of [["YouTube", "https://youtu.be/abc123"], ["Instagram", "https://www.instagram.com/p/abc/"], ["Facebook", "https://www.facebook.com/watch?v=1"], ["TikTok", "https://www.tiktok.com/@a/video/1"], ["Pinterest", "https://www.pinterest.co.uk/pin/1/"]]) {
-  test(`${name} is answered at once, without a request`, async ({ page, context }) => {
+for (const [name, link] of [["YouTube", "https://youtu.be/abc123"], ["YouTube", "https://www.youtube.com./watch?v=abc123"], ["Instagram", "https://www.instagram.com/p/abc/"], ["Facebook", "https://www.facebook.com/watch?v=1"], ["TikTok", "https://www.tiktok.com/@a/video/1"], ["Pinterest", "https://www.pinterest.co.uk/pin/1/"]]) {
+  test(`${name} is answered at once, without a request (${new URL(link).host})`, async ({ page, context }) => {
     const asked = await site(context, {});
     await page.goto("");
     await paste(page, link);
@@ -455,6 +517,8 @@ test("a mixed list downloads what it can and marks the rest", async ({ page, con
   const { name, path } = await save(page);
   expect(name).toBe("a.mp3");
   expect(decodes(path)).toBe("");
+  await expect(page.getByRole("textbox")).toHaveValue("https://youtu.be/abc123"); // not lost
+  await expect(page.getByText("YouTube links need the DROP app")).toBeVisible();
 });
 
 test("nothing personal is sent along", async ({ page, context }) => {

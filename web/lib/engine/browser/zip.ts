@@ -19,8 +19,11 @@ const record = (signature: number, fields: [size: 2 | 4, value: number][], tail:
   return data;
 };
 
+/** The plain format cannot hold more. */
+export const MOST_IN_ZIP = 4e9;
+
 export async function zip(files: { name: string; blob: Blob }[], date = new Date()): Promise<Blob> {
-  if (files.reduce((sum, { blob }) => sum + blob.size, 0) > 4e9) throw new RangeError("too large for a ZIP");
+  if (files.reduce((sum, { blob }) => sum + blob.size, 0) > MOST_IN_ZIP) throw new RangeError("too large for a ZIP");
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
   const day = (Math.max(0, date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
   const parts: BlobPart[] = [];

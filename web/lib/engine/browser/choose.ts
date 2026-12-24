@@ -47,7 +47,7 @@ const lightest = (videos: Variant[]) => [...videos].sort((a, b) => {
 })[0];
 
 export function choose(item: Item, options: JobOptions): Choice {
-  if (options.mode === "auto") return { variant: item.kind === "audio" ? item.variants.find((variant) => variant.original) ?? item.variants[0] : item.kind === "image" ? item.variants[0] : videoFor(item, null, "mp4"), asIs: true };
+  if (options.mode === "auto") return { variant: item.kind === "audio" ? item.variants.find((variant) => variant.original) ?? item.variants[0] : item.kind === "image" || !item.variants[0].video ? item.variants[0] : videoFor(item, null, "mp4"), asIs: true };
   if (options.mode === "image") {
     if (options.frame_at != null && item.kind !== "image") return { variant: videoFor(item, options.height, null), asIs: false };
     const variant = item.kind === "image" ? item.variants[0] : picture(item);
@@ -56,7 +56,7 @@ export function choose(item: Item, options: JobOptions): Choice {
   if (options.mode === "audio") {
     const variant = audioFor(item, options);
     const original = options.container === "original" && Object.values(ORIGINAL_AUDIO).includes(variant.ext);
-    return { variant, asIs: !variant.video && untouched(options) && (original || variant.ext === options.container) };
+    return { variant, asIs: !variant.video && untouched(options) && options.embed_cover !== false && (original || variant.ext === options.container) };
   }
   if (item.kind === "gif" && options.container === "gif" && item.variants[0].ext === "gif") return { variant: item.variants[0], asIs: untouched(options) && (!options.height || (item.height ?? Infinity) <= options.height) };
   const variant = videoFor(item, options.height, options.container);

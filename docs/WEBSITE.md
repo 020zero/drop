@@ -31,7 +31,7 @@ The readers are in `web/lib/engine/browser/links.ts`. Each returns the same desc
 
 ### Limits and checks
 
-- Only `https` on its normal port. `http` links are upgraded. Links with a password, to private or local addresses, or to bare IPv6 addresses are refused, also after a redirect.
+- Only `https` on its normal port. `http` links are upgraded. Links with a password, to private or local addresses, or to bare IPv6 addresses are refused. After a redirect the final address is checked too, but only once the browser has been there. See [Security](SECURITY-DESIGN.md#the-website).
 - The type of a file is decided by its first bytes, never by its name or by what the server says. A web page or an unknown type is refused.
 - At most 2 GB for one file, or 400 MB where the browser has no private disk space. The limit is checked before and during the transfer, because servers can state a wrong size.
 - A server has 20 seconds to answer, and a transfer may not stand still for more than 30 seconds.
@@ -43,7 +43,7 @@ The readers are in `web/lib/engine/browser/links.ts`. Each returns the same desc
 1. **The browser's own encoder**, through WebCodecs and [Mediabunny](https://mediabunny.dev). It can use the video chip of the device. If the picture fits the new format as it is, it is only copied.
 2. **FFmpeg as WebAssembly**, 32 MB before compression. It loads when a file needs it: AVI, WMV and FLV, GIFs, even volume, or a browser without the right encoder. It is kept afterwards, also for use without internet.
 
-Every conversion has its own worker, which is closed when it ends. That is the only sure way to give memory back, and it makes Cancel immediate. Results are written to the browser's private disk space where possible, and deleted when the tab closes or on the next visit.
+Every conversion has its own worker, which is closed when it ends. That is the only sure way to give memory back, and it makes Cancel immediate. Results are written to the browser's private disk space where possible, and deleted on the next visit.
 
 ### Why FFmpeg runs on one core
 
@@ -101,11 +101,11 @@ The website does not have to be rebuilt from scratch when a server is affordable
 2. Build the website with `NEXT_PUBLIC_DROP_API=https://your-server`. The page then reads links itself, keeps files on the device, and allows that one extra address in its security policy.
 3. Serve both under **one address**, so that `/api` leads to DROP and everything else to the website.
 
-This was tested on one computer with a proxy in front of both: a link went through the server and a file stayed in the page. With **two different addresses** it does not work yet. DROP sends no CORS headers, and its visitor cookie is not sent across sites. That has to be designed with care when the time comes. The texts on `/media-downloader/` and `/privacy/` need a new version then, too.
+This was tested on one computer with a proxy in front of both: a link went through the server and a file stayed in the page. Several links pasted at once all go to the server, because the page has not read them yet. With **two different addresses** it does not work yet. DROP sends no CORS headers, and its visitor cookie is not sent across sites. That has to be designed with care when the time comes. The texts on `/media-downloader/` and `/privacy/` need a new version then, too.
 
 ## Publishing
 
-`.github/workflows/website.yml` builds the site, runs the tests on exactly those files, and publishes them if every test passes. To try it on your computer:
+`.github/workflows/website.yml` builds the site, runs the tests on exactly those files, and publishes them if every test passes. A pull request is tested in Chrome, Firefox and, on a Mac, WebKit. When exactly the same sources are published afterwards, the Mac is not used a second time, because GitHub has few of them for free. To try it on your computer:
 
 ```powershell
 cd web; npm run build:site; node site/serve.mjs
