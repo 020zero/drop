@@ -141,6 +141,8 @@ const CASES = {
   "a video from the phone to MP3": async () => {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "12", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-b:v", "16M", "-c:a", "aac", "-ac", "2", "phone.mp4"]);
     adb("push", "phone.mp4", "/sdcard/Movies/phone.mp4"); shell("content call --method scan_volume --uri content://media --arg external_primary");
+    for (let i = 0; i < 40 && !shell("content query --uri content://media/external/video/media --projection _display_name").includes("phone.mp4"); i++) await wait(500);
+    await wait(1500); // Android's file picker does not add what it learns about while it is open
     await page.getByRole("button", { name: "choose files" }).click(); await wait(2500); shot("picker");
     if (!await tap(/^phone(\.mp4)?$/, 15_000)) throw new Error(`the file is not offered: ${words().slice(0, 300)}`);
     await page.locator("form button[type=submit]").waitFor({ timeout: 60_000 }); await choose(page, { mode: "Audio", format: "MP3" });
@@ -163,7 +165,13 @@ if (only) page = await start();
 adb("logcat", "-c", "-b", "events");
 for (const [name, work] of Object.entries(CASES)) {
   if (!name.toLowerCase().includes(only)) continue;
-  try { console.log(`OK  ${name} | ${await work()}`); } catch (problem) {
+  try { console.log(`OK  ${name} | ${await work()}`); } catch (first) {
+    let problem = first;
+    // A fresh emulator updates Google's services once, and the old web engine in it still holds on to them during its first seconds.
+    if (!name.startsWith("Google") && adb("logcat", "-d").includes("in dying proc com.google.android.gms")) try {
+      console.log(`    again, because Google's services were updated during: ${name}`);
+      page = await start(); console.log(`OK  ${name} | ${await work()}`); continue;
+    } catch (second) { problem = second; }
     bad += 1;
     console.log(`NO  ${name} | ${String(problem.message).split("\n").slice(0, 2).join(" ").slice(0, 400)}`);
     shot(`${name}-problem`);

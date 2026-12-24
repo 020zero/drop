@@ -30,7 +30,7 @@ const plain = (text) => text.replaceAll("&quot;", '"').replaceAll("&apos;", "'")
 /** Everything in Android's own windows, with the middle of each part. */
 export function nodes() {
   for (let i = 0; i < 4; i++) try {
-    shell("uiautomator dump /sdcard/window.xml >/dev/null 2>&1");
+    shell("rm -f /sdcard/window.xml; uiautomator dump /sdcard/window.xml >/dev/null 2>&1"); // it says nothing when it gives up, and an old file would lead to old places
     return [...shell("cat /sdcard/window.xml").matchAll(/<node [^>]*>/g)].map(([node]) => {
       const get = (key) => plain(node.match(new RegExp(` ${key}="([^"]*)"`))?.[1] ?? "");
       const [x1, y1, x2, y2] = get("bounds").match(/-?\d+/g).map(Number);

@@ -53,10 +53,13 @@ def emit(event: str, **data: Any) -> None:
 
 
 class _Logger:
+    said: list[str] = []
+
     def debug(self, message: str) -> None: ...
     def info(self, message: str) -> None: ...
     def warning(self, message: str) -> None:
         print(message[:500], file=sys.stderr)
+        self.said.append(message[:500])
     error = warning
 
 
@@ -1030,6 +1033,8 @@ def translate(exc: Exception) -> tuple[str, str]:
     print(f"{type(exc).__name__}: {raw}", file=sys.stderr)
     if raw.startswith("ffmpeg") and "No space left" not in raw:
         return "processing", "FFmpeg could not process this media with those settings. Try another format or turn off compression."
+    if "any player response" in raw:  # YouTube gave no answer at all, and only the warnings before it say why
+        raw = " ".join([raw, *_Logger.said[-5:]])
     return explain(raw)
 
 

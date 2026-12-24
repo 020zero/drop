@@ -144,7 +144,7 @@ class MainActivity : Activity() {
     private inner class Pages : WebViewClient() {
         override fun onPageCommitVisible(view: WebView, url: String) {
             cover.visibility = View.GONE
-            view.postDelayed({ letGo() }, 5000)
+            for (after in longArrayOf(2000, 5000, 10_000)) view.postDelayed({ letGo() }, after)
         }
 
         /** Android may end the web engine to get memory back. Downloads go on without it; the window opens anew. */
