@@ -180,13 +180,14 @@ async function picture(ask: Making): Promise<Made> {
       .catch(async () => createImageBitmap(await withFfmpeg(file, report, (run) => run(["-ss", at.toFixed(3), "-i", "/in/source", "-map", "0:V:0", "-frames:v", "1", "-f", "image2"], "/frame.png")!)));
     name += ` at ${Number(at.toFixed(1))}s`;
   }
-  const { blob, canvas, ext } = await writePicture(source, options);
+  const opened = { width: source.width, height: source.height };
+  const { blob, written, width: saved, ext } = await writePicture(source, options);
   const lossless = (options.image_quality ?? 90) >= 100;
-  const done = blob ?? await withFfmpeg(await canvas.convertToBlob({ type: "image/png" }), report, (run) => run(["-i", "/in/source", "-c:v", "libwebp", ...(lossless ? ["-lossless", "1"] : ["-quality", String(options.image_quality ?? 90)]), "-f", "webp"], "/out.webp")!);
+  const done = written ? blob : await withFfmpeg(blob, report, (run) => run(["-i", "/in/source", "-c:v", "libwebp", ...(lossless ? ["-lossless", "1"] : ["-quality", String(options.image_quality ?? 90)]), "-f", "webp"], "/out.webp")!);
   const warnings: string[] = [];
-  if (real && canvas.width === source.width && real[0] * real[1] > source.width * source.height * 1.01) {
-    const [width, height] = real[0] > real[1] === source.width > source.height ? real : [real[1], real[0]]; // a photo can be stored turned
-    warnings.push(`To save memory, this browser opened the photo smaller: ${source.width} × ${source.height} instead of ${width} × ${height}.`);
+  if (real && saved === opened.width && real[0] * real[1] > opened.width * opened.height * 1.01) {
+    const [width, height] = real[0] > real[1] === opened.width > opened.height ? real : [real[1], real[0]]; // a photo can be stored turned
+    warnings.push(`To save memory, this browser opened the photo smaller: ${opened.width} × ${opened.height} instead of ${width} × ${height}.`);
   }
   return { files: [{ name: `${name}.${ext}`, blob: done, kind: "media" }], warnings };
 }

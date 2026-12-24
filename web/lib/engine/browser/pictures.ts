@@ -80,13 +80,26 @@ function paint(source: Drawable, width: number, height: number, background?: str
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
-/** null when this browser cannot write the format, as Safari with WEBP. */
-export async function writePicture(source: Drawable, options: JobOptions): Promise<{ blob: Blob | null; canvas: OffscreenCanvas; ext: string }> {
+/** Width and height of a picture that was just written. */
+async function sizeOf(blob: Blob): Promise<[number, number] | null> {
+  const head = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
+  if (blob.type === TYPES.jpg) return jpegSize(head);
+  if (blob.type !== TYPES.png) return null;
+  const number = new DataView(head.buffer);
+  return [number.getUint32(16), number.getUint32(20)];
+}
+
+/** The picture is a PNG when this browser cannot write the format, as Safari with WEBP. The source is not needed any more afterwards. */
+export async function writePicture(source: Drawable, options: JobOptions): Promise<{ blob: Blob; written: boolean; width: number; ext: string }> {
   const ext = options.container === "original" ? "png" : options.container;
   const { width, height } = pictureSize(source.width, source.height, options);
   const canvas = draw(source, width, height, ext === "jpg" ? "#fff" : undefined); // JPG has no transparency
+  if ("close" in source) source.close(); // a large photo takes 200 MB, and writing needs some too
   const blob = await canvas.convertToBlob({ type: TYPES[ext], quality: (options.image_quality ?? 90) / 100 });
-  return { blob: blob.type === TYPES[ext] ? blob : null, canvas, ext };
+  // A browser that lost a very large picture hands out a single black dot instead, and does not say so.
+  const size = await sizeOf(blob);
+  if (size && (size[0] !== width || size[1] !== height)) throw new Refused(TOO_LARGE);
+  return { blob, written: blob.type === TYPES[ext], width, ext };
 }
 
 export async function thumbnail(source: Drawable): Promise<Blob> {
