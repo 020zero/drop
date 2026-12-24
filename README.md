@@ -12,7 +12,7 @@ There are two ways to use it:
 
 | | [**In your browser**](https://020zero.github.io/drop/) | [**On your Windows computer**](#install) |
 | --- | --- | --- |
-| Install | Nothing. It also works offline once the first visit has loaded in full, or after the first file if your browser saves data. | Unpack a ZIP and start it |
+| Install | Nothing. A few moments into the first visit it also works offline, or after the first file if your browser saves data. | Unpack a ZIP and start it |
 | Your files | Converted on your device and never uploaded | Converted on your computer |
 | Links | Bluesky, Mastodon, PeerTube, Internet Archive, Wikimedia Commons and direct links | Those and [many more sites](#sites), such as YouTube, Instagram and Facebook |
 | Works on | Any computer with a current browser. It is made for phones too, but so far only tested on [simulated ones](docs/WEBSITE.md#what-works-where). | Windows 10 and 11, or Linux with Docker |

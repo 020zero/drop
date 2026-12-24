@@ -4,7 +4,10 @@ import XCTest
 final class PhoneTests: XCTestCase {
     private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     private var web: XCUIElement { safari.webViews.firstMatch }
-    private let site = ProcessInfo.processInfo.environment["SITE"] ?? "https://020zero.github.io/drop/"
+    private let site: String = {
+        let address = ProcessInfo.processInfo.environment["SITE"] ?? "https://020zero.github.io/drop/"
+        return address.hasSuffix("/") ? address : address + "/"
+    }()
 
     override func setUp() { continueAfterFailure = false }
     override func tearDown() { safari.terminate() } // a menu that is still open would be in the way of the next test

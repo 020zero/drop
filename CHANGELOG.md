@@ -12,13 +12,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Website: the copy for use without internet is a third smaller and is stored after the page is ready. With a data saver on, it is only stored once you use DROP.
 - Website: lines no longer move when the fonts arrive.
-- Website: on phones the screen stays on while files are converted, and small links are easier to touch.
+- Website: DROP asks phones to keep the screen on while files are converted, and small links are easier to touch.
 - Website: Chrome on Android opens its newer file picker. It does not ask for the camera first, and files keep their names.
 
 ### Fixed
 
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
 - The preview of a link no longer disappears when the same link is pasted again.
+- Facebook videos are saved as H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
+- A shared Facebook link that only opens for signed-in accounts now says so.
 - Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
 - Website: iPhones greyed out songs in their list of files, so sound could not be converted there. Songs can be chosen now.
 - Website: the text in the field fits on narrow phones.

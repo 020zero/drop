@@ -53,6 +53,9 @@ export default function setup() {
   optional("photo.webp", "-i", file("photo.png")); optional("photo.avif", "-i", file("photo.png"), "-c:v", "libaom-av1", "-still-picture", "1", "-cpu-used", "8", "-frames:v", "1");
   make("plain.jpg", "-i", file("photo.png"), "-frames:v", "1", "-q:v", "2");
   make("photo24.jpg", "-f", "lavfi", "-i", "testsrc2=s=5712x4284", "-frames:v", "1", "-q:v", "4"); // as large as new iPhones take them
+  // The same photo with bytes before one of its parts that only fill space. The format allows any number of them.
+  const large = readFileSync(join(MEDIA, "photo24.jpg")), size = large.indexOf(Buffer.from([0xff, 0xc0]));
+  writeFileSync(join(MEDIA, "photo24-filled.jpg"), Buffer.concat([large.subarray(0, size), Buffer.from([0xff, 0xff, 0xff]), large.subarray(size)]));
   // A photo that names its camera, as phones write it: one entry (Make, 0x010f) in a TIFF block right after the start.
   const maker = Buffer.from("SECRETCAMERA\0");
   const tiff = Buffer.concat([Buffer.from("49492a0008000000" + "0100" + "0f010200" + "0d000000" + "1a000000" + "00000000", "hex"), maker]);

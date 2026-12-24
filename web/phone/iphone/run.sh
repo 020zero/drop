@@ -35,7 +35,9 @@ echo "== arrived on the iPhone"
 mkdir -p "$OUT/files"
 DEVICE=~/Library/Developer/CoreSimulator/Devices/$UDID/data
 find "$DEVICE" -path "*Downloads*" -type f -newer "$OUT/begin" -not -name ".*" -print0 | while IFS= read -r -d '' file; do ls -l "$file"; cp "$file" "$OUT/files/"; done
-[ -n "$(ls "$OUT/files")" ] || find "$DEVICE" -type f -newer "$OUT/begin" -size +20k \( -name "*.mp3" -o -name "*.mp4" -o -name "*.jpg" -o -name "*.webp" -o -name "*.wav" -o -name "*.download" \) -not -path "*/kinds/*" | head -40
+asked=$(grep -c "Safari asks after" "$OUT/xcodebuild.log") came=$(ls "$OUT/files" | wc -l)
+[ "$came" -ge "$asked" ] || { echo "Safari was told to keep $asked files, but there are only $((came))"; code=1; }
+[ "$came" -gt 0 ] || find "$DEVICE" -type f -newer "$OUT/begin" -size +20k \( -name "*.mp3" -o -name "*.mp4" -o -name "*.jpg" -o -name "*.webp" -o -name "*.wav" -o -name "*.download" \) -not -path "*/kinds/*" | head -40
 xcrun xcresulttool export attachments --path "$OUT/run.xcresult" --output-path "$OUT/shots" >/dev/null 2>&1
 python3 - "$OUT/shots" <<'P'
 import json, os, re, sys

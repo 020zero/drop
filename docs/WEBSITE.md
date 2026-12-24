@@ -97,7 +97,7 @@ H.265, AV1 and VP9 are only offered where the browser has an encoder for them. T
 ### On phones
 
 - **Encoder.** Many phones only write H.264 in its simpler profiles, Main or Baseline. Mediabunny asks for High, so `codecs.ts` asks for the best profile there is instead. Before that, FFmpeg did the work on one core, and 12 seconds of video were not finished after three minutes.
-- **Screen.** It stays on while there is work (`awake.ts`), because a phone that turns it off stops the page too. In Chrome a conversion went on while another app was in front for 25 seconds. A phone may still stop a page that is not in front, so it is best to leave it open.
+- **Screen.** DROP asks the browser to keep it on while there is work (`awake.ts`), because a phone that turns it off stops the page too. A browser may refuse, for example with a low battery. In Chrome a conversion went on while another app was in front for 25 seconds. A phone may still stop a page that is not in front, so it is best to leave it open.
 - **Choosing files.** The usual file field makes Chrome on Android ask for the camera first, and then hides the names of videos and photos. `lib/pick.ts` opens Chrome's newer picker, which does neither.
 - **Songs on iPhones.** Safari there takes `audio/*` for videos and greys out every song in its list of files. `lib/pick.ts` therefore also names the endings.
 - **Large photos.** Safari on iPhones before iOS 18 leaves pictures of more than 16 megapixels empty and does not say so. DROP notices and suggests a smaller width. Chrome opens very large JPEGs smaller when a phone has little memory, for example 48 megapixels as 37 with 4 GB. DROP says so under the finished file.

@@ -17,6 +17,8 @@ SUPPORTED = [
      "note": "Public photos, photo posts, videos and reels. Many posts need an account."},
     {"name": "Pinterest", "id": "pinterest", "media": ["video", "image", "gif"],
      "note": "Single pins."},
+    {"name": "TikTok", "id": "tiktok", "media": ["video"],
+     "note": "Public videos, where the network allows the site. It sometimes shows a verification check. Photo posts are not supported."},
     {"name": "Tumblr", "id": "tumblr", "media": ["video", "image", "gif"],
      "note": "Posts with photos, GIFs or video. Photos come in the size Tumblr shows on the page."},
     {"name": "Bluesky", "id": "bluesky", "media": ["video", "image"], "note": "Posts with photos or video."},
@@ -43,7 +45,6 @@ SUPPORTED = [
 
 # Recognised, but not confirmed when this list was last checked.
 UNTESTED = [
-    {"name": "TikTok", "reason": "Public videos may work where the network allows the site. It often shows a verification check. Photo posts are not supported."},
     {"name": "Snapchat Spotlight", "reason": "The one public link tried had no media any more."},
     {"name": "VK, OK.ru, Niconico, Mixcloud, CNN", "reason": "Links were read correctly, but no file was downloaded."},
     {"name": "Other sites", "reason": "yt-dlp recognises well over a thousand sites. Paste a link and DROP will tell you."},

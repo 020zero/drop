@@ -34,7 +34,7 @@ A file was downloaded from each of these and inspected, on the date above unless
 | BBC News, Steam | Pages with several videos | |
 | Direct links | Video, audio, images, GIF, HLS, DASH | Covered by the automated tests. |
 
-Links as phone apps share them were checked on 24 December 2026. `youtu.be`, `pin.it` and most `facebook.com/share` links worked. `fb.watch` links could not be read.
+Links as phone apps share them were checked on 24 December 2026. `youtu.be`, `pin.it`, `fb.watch` and most `facebook.com/share` links worked. For two of those, Facebook asked for an account.
 
 Not checked with a real post: a carousel that mixes photos and videos on Instagram, Threads or Pinterest.
 
