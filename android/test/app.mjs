@@ -99,11 +99,14 @@ const CASES = {
       await wait(2500); page = await again(page); await page.getByRole("textbox").waitFor();
     };
     end(); await restarted("while DROP was in front");
-    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); await press(page); await wait(2500);
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); await press(page);
+    for (let i = 0; i < 120 && !/converting/i.test(await text(page)); i++) await wait(500); // then FFmpeg is at work, and has to end too
     await leave(); end(); await wait(4000);
     const told = await notifications(), left = processes(); shot("stopped"); shell("cmd statusbar collapse");
     if (!/was stopped/.test(told) || left.length) throw new Error(`the notifications say "${told}", and there is still ${left.join(" ; ") || "nothing"}`);
     shell(`am start -n ${APP}/.MainActivity`); await restarted("when DROP was opened");
+    const button = (name) => page.getByRole("button", { name }).first();
+    await button(/^Retry /).click(); await button(/^Cancel /).waitFor(); await wait(700); await button(/^Cancel /).click(); await button(/^Retry /).waitFor();
     return `it starts again by itself, and in the background a notification says: ${told}`;
   },
   "other apps get nothing": async () => {

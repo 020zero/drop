@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -43,13 +44,23 @@ PICTURE_HEADERS = {"User-Agent": AGENT, "Accept": "image/*"}  # without Accept, 
 _span = [0, 1]  # which item of a post is being worked on, and how many there are
 
 
+def stop_everything() -> None:
+    """The server is gone, for example because Android wanted its memory back. FFmpeg would otherwise go on alone. On Windows the job object ends both."""
+    if os.name != "nt" and os.getpgrp() == os.getpid():  # runner.py gives every worker its own group
+        os.killpg(0, signal.SIGKILL)
+    os._exit(1)
+
+
 def emit(event: str, **data: Any) -> None:
     if event == "progress" and _span[1] > 1:
         # Sizes and times are only known for the current item, so show the share of the whole instead.
         done = _span[0] + (data.get("percent") or 0) / 100
         data.update(percent=done * 100 / _span[1], received=None, total=None, eta=None, item=_span[0] + 1, count=_span[1])
-    _events.write(json.dumps({"event": event, **data}, ensure_ascii=True) + "\n")
-    _events.flush()
+    try:
+        _events.write(json.dumps({"event": event, **data}, ensure_ascii=True) + "\n")
+        _events.flush()
+    except OSError:
+        stop_everything()
 
 
 class _Logger:
