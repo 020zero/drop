@@ -1,11 +1,13 @@
 name: Website on iPhone
 
-# The published website in Safari on an iPhone simulator. Reads only, publishes nothing.
+# The website in Safari on an iPhone simulator: this branch, or an address. Reads only, publishes nothing.
 on:
   push:
     branches: [mobile]
     paths: ["web/phone/iphone/**", ".github/workflows/phone-iphone.yml"]
   workflow_dispatch:
+    inputs:
+      site: { description: "Address to test instead of this branch" }
 
 permissions:
   contents: read
@@ -23,17 +25,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
           bash web/phone/media.sh media
+          cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund && npm run build:site | tail -1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: phone-media, path: media, retention-days: 1, compression-level: 0 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: phone-site, path: web/out-web, retention-days: 1 }
 
   iphone:
     name: Safari on iPhone (${{ matrix.mac }})
     needs: files
     # GitHub gives up after 15 minutes without a free Mac. Each kind has its own line, and the first one to start does the work.
-    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26, macos-14] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26] } }
     continue-on-error: true
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 75
@@ -49,6 +56,9 @@ jobs:
       - if: env.GO
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: phone-media, path: media }
+      - if: env.GO
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: phone-site, path: web/out-web }
       - name: Project tool
         if: env.GO
         run: |
@@ -58,7 +68,11 @@ jobs:
           unzip -q xcodegen.zip && echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Use the website
         if: env.GO
-        run: bash web/phone/iphone/run.sh media results
+        env: { TEST_RUNNER_SITE: "${{ inputs.site || 'http://localhost:8130/drop/' }}" } # the prefix hands it on to the test inside the simulator
+        run: |
+          (cd web && nohup node site/serve.mjs 8130 >/dev/null 2>&1 &)
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8130/drop/ && echo "the website of this branch answers"
+          bash web/phone/iphone/run.sh media results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && env.GO
         with: { name: iphone-safari, path: "results/shots/*.png\nresults/xcodebuild.log\nresults/files/*", retention-days: 14 }
