@@ -1,0 +1,52 @@
+name: Website on Android
+
+# The website in the real Chrome of an Android phone: this branch, or an address. Reads only, publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      site: { description: "Address to test instead of this branch" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Chrome on Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Tools and files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          (cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
+          bash web/phone/media.sh media
+      - name: The website of this branch
+        if: ${{ !inputs.site }}
+        run: cd web && npm run build:site | tail -1 && (nohup node site/serve.mjs 8130 >/dev/null 2>&1 &)
+      - name: Start an Android phone
+        run: bash web/phone/emulator.sh 36 google_apis
+      - name: Use the website
+        env: { SITE: "${{ inputs.site || 'http://localhost:8130/drop/' }}", PART: "${{ matrix.part }}/4" }
+        run: |
+          bash web/phone/files.sh media
+          adb reverse tcp:8130 tcp:8130
+          adb shell settings put system screen_off_timeout 1800000
+          node web/phone/android.mjs media results
+      - name: Logs
+        if: always()
+        run: adb logcat -d -s AndroidRuntime:E chromium:E ActivityManager:W | tail -60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "android-chrome-${{ matrix.part }}", path: "results/*.png", retention-days: 14 }
+

@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { PAGES } from "../lib/tools";
 import { file } from "./fixtures";
@@ -84,6 +84,56 @@ test("a link explains itself and offers DROP, without a download button @every",
   await expect(page.getByText("YouTube links need the DROP app")).toBeVisible();
   await page.getByRole("textbox").fill("");
   await expect(page.getByText("YouTube links need the DROP app")).toHaveCount(0);
+});
+
+test("everything on a phone is large enough for a finger", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const small = () => page.evaluate(() => [...document.querySelectorAll("a, button, summary, input, textarea, [role=combobox]")]
+    .filter((e) => e.checkVisibility() && !e.closest("label") && !e.classList.contains("sr-only") && !e.closest(".sr-only"))
+    .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent!.trim().slice(0, 40), ...e.getBoundingClientRect().toJSON() as DOMRect }))
+    .filter((box) => box.width > 1 && box.height < 40).map((box) => `${box.name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
+  await page.goto("");
+  // Nothing can be dropped there, and the longer text would not fit.
+  await expect(page.getByRole("textbox")).toHaveAttribute("placeholder", "Paste a link");
+  expect(await small()).toEqual([]);
+  await add(page, "song.mp3");
+  await convert(page);
+  await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
+  expect(await small()).toEqual([]);
+  await context.close();
+});
+
+test("Chrome on Android opens its newer picker, which leaves the camera alone and keeps names", async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36" });
+  const page = await context.newPage();
+  await page.addInitScript((song) => {
+    const seen: unknown[] = [];
+    Object.assign(window, { seen, showOpenFilePicker: async (options: unknown) => {
+      if (seen.push(options) === 1) throw new DOMException("The user aborted a request.", "AbortError");
+      return [{ getFile: async () => new File([Uint8Array.from(atob(song), (c) => c.charCodeAt(0))], "Voice 12.mp3", { type: "audio/mpeg" }) }];
+    } });
+  }, readFileSync(file("song.mp3")).toString("base64"));
+  let old = 0;
+  page.on("filechooser", () => { old += 1; });
+  await page.goto("");
+  await page.getByRole("button", { name: "Choose files" }).click(); // closed again without a choice
+  await page.getByRole("button", { name: "Choose files" }).click();
+  await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
+  await convert(page);
+  await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": expect.arrayContaining([".mkv", ".mp3", ".flac", ".opus"]), "audio/*": [], "audio/x-caf": [], "image/*": [] } }] }));
+  expect(old).toBe(0);
+  await context.close();
+});
+
+test("an iPhone may choose songs", async ({ page }) => {
+  // Safari there takes audio/* for videos and greys out every song that is not named in some other way.
+  for (const path of ["", "audio-converter/", "audio-trimmer/", "internet-archive-downloader/", "wikimedia-commons-downloader/"]) {
+    await page.goto(path);
+    const offered = (await page.locator("input[type=file]").getAttribute("accept"))!.split(",");
+    for (const ending of [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", "audio/x-caf"]) expect(offered, `${path} ${ending}`).toContain(ending);
+  }
 });
 
 test("a conversion can be cancelled, repeated and deleted", async ({ page }) => {

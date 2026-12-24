@@ -42,7 +42,17 @@ export async function openPicture(file: Blob, type: string | null): Promise<Imag
   }
 }
 
+/** Width and height as a JPEG file states them. Chrome opens a large one smaller on a phone with little memory, and does not say so. */
+export function jpegSize(data: Uint8Array): [number, number] | null {
+  for (let at = 2; at + 8 < data.length && data[at] === 0xff; at += 2 + data[at + 2] * 256 + data[at + 3]) {
+    const kind = data[at + 1];
+    if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) return [data[at + 7] * 256 + data[at + 8], data[at + 5] * 256 + data[at + 6]];
+  }
+  return null;
+}
+
 type Drawable = ImageBitmap | OffscreenCanvas;
+const TOO_LARGE = "This picture is too large for this browser. A smaller width under More options helps.";
 
 export function draw(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   let current: Drawable = source;
@@ -54,7 +64,13 @@ export function draw(source: Drawable, width: number, height: number, background
 function paint(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Refused("This picture is too large for this browser.");
+  if (context && width * height > 4096 * 4096) {
+    // iPhones before iOS 18 stay silent about a picture that is too large for them, and leave it empty.
+    context.fillRect(0, 0, 1, 1);
+    if (!context.getImageData(0, 0, 1, 1).data[3]) throw new Refused(TOO_LARGE);
+    context.clearRect(0, 0, 1, 1);
+  }
+  if (!context) throw new Refused(TOO_LARGE);
   if (background) { context.fillStyle = background; context.fillRect(0, 0, width, height); }
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, width, height);

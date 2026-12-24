@@ -2,6 +2,7 @@ import { USED } from "../../hosted";
 import { needsApp } from "../../sites";
 import type { Codec, Job, JobItem, JobOptions, Media } from "../../types";
 import { ApiError, type Engine, type Listener } from "../types";
+import { keepAwake } from "./awake";
 import { suited } from "./choose";
 import type { Found } from "./links";
 import { MOST_IN_ZIP } from "./zip";
@@ -67,8 +68,11 @@ export function browserEngine(): Engine {
 
   const now = () => Date.now() / 1000;
   const list = () => [...entries.values()].map((entry) => entry.job);
+  const busy = () => list().some((job) => job.status === "running" || job.status === "queued");
+  const awake = typeof window === "undefined" ? () => undefined : keepAwake(busy);
   const update = (entry: Entry, change: Partial<Job>) => {
     entry.job = { ...entry.job, ...change };
+    if (change.status) awake();
     listeners.forEach((listener) => listener.change([entry.job], []));
     return entry.job;
   };
@@ -226,11 +230,12 @@ export function browserEngine(): Engine {
     stop(entry);
     forgetFiles(entry);
     entries.delete(id);
+    awake();
     release([entry.thumb]);
   };
 
   if (typeof window !== "undefined") {
-    window.addEventListener("beforeunload", (event) => { if (list().some((job) => job.status === "running" || job.status === "queued")) event.preventDefault(); });
+    window.addEventListener("beforeunload", (event) => { if (busy()) event.preventDefault(); });
     // Results of tabs that are gone. A lock lives exactly as long as its tab.
     if ("locks" in navigator && "storage" in navigator) {
       void navigator.locks.request(`drop-${tab}`, () => new Promise(() => undefined));

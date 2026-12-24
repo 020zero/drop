@@ -30,7 +30,7 @@ export function Nav() {
   return (
     <header className="border-b border-line">
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-4 sm:px-8">
-        <Link href="/" aria-label="drop. home" className="rounded-lg pb-1"><Wordmark /></Link>
+        <Link href="/" aria-label="drop. home" className="rounded-lg pt-1.5 pb-2.5"><Wordmark /></Link>
         <ul className="-mr-3 flex items-center">
           {LINKS.map(({ href, label }) => {
             const current = path === href;

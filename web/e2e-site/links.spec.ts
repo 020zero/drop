@@ -481,6 +481,24 @@ test("a new link replaces one that is still being read", async ({ page, context 
   await expect(page.locator("form")).toContainText("Making of");
 });
 
+test("the same link again, or a space after it, keeps the preview", async ({ page, context }) => {
+  await site(context, tube());
+  await page.goto("");
+  await paste(page, VIDEO);
+  await ready(page);
+  await paste(page, `${VIDEO} `);
+  await page.waitForTimeout(500);
+  await ready(page);
+  await page.evaluate((link) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", link);
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  }, VIDEO);
+  await page.waitForTimeout(500);
+  await ready(page);
+  await expect(page.locator("form")).toContainText("Making of");
+});
+
 // -- sites that need the app ----------------------------------------------------------------
 
 for (const [name, link] of [["YouTube", "https://youtu.be/abc123"], ["YouTube", "https://www.youtube.com./watch?v=abc123"], ["Instagram", "https://www.instagram.com/p/abc/"], ["Facebook", "https://www.facebook.com/watch?v=1"], ["TikTok", "https://www.tiktok.com/@a/video/1"], ["Pinterest", "https://www.pinterest.co.uk/pin/1/"]]) {

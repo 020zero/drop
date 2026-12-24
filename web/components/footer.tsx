@@ -5,7 +5,7 @@ import { REPOSITORY, WEB } from "@/lib/hosted";
 import { BASE } from "@/lib/tools";
 import { useStatus } from "@/lib/queue";
 
-const LINK = "text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent";
+const LINK = "py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent"; // the padding only makes them easier to touch
 
 export function Footer() {
   const { health } = useStatus();

@@ -1,11 +1,12 @@
 "use client";
 
 import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, FileUp, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { APP, native, SHARED } from "@/lib/app";
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
+import { hasPicker, MEDIA, pickFiles } from "@/lib/pick";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
@@ -68,7 +69,7 @@ const warmUp = () => void engine.ready?.().catch(() => undefined);
 const opensOptions = (preset: Partial<Draft>) => preset.preciseTrim !== undefined || (preset.compression ?? "off") !== "off" || preset.width !== undefined;
 
 /** preset starts the form in one place, for the pages about a single task. It is never remembered. */
-export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.mkv,.flac,.opus", watch = false }: {
+export function Composer({ onQueued, preset, accept = MEDIA, watch = false }: {
   onQueued: () => void; preset?: Partial<Draft>; accept?: string; /** Show the media itself above the trim handles from the start. */ watch?: boolean;
 }) {
   const { add } = useQueueActions();
@@ -81,6 +82,8 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [dragging, setDragging] = useState(false);
+  // On a phone nothing can be dropped, and the text about it would not fit into the field.
+  const mouse = useSyncExternalStore(() => () => undefined, () => matchMedia("(hover: hover)").matches, () => false);
   const [attempt, setAttempt] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -225,8 +228,13 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
       if (clip.trim()) type(clip.trim(), true);
       else setSubmitError("The clipboard has no text.");
     } catch {
-      setSubmitError("The browser blocked clipboard access. Press Ctrl+V instead.");
+      setSubmitError(`The browser blocked clipboard access. ${matchMedia("(hover: hover)").matches ? "Press Ctrl+V" : "Hold a finger on the field"} instead.`);
     }
+  };
+
+  const choose = () => {
+    if (!hasPicker()) { filePicker.current?.click(); return; }
+    void pickFiles(accept).then((files) => { if (!files) filePicker.current?.click(); else if (files.length) void upload(files); });
   };
 
   // Paste and drop work anywhere on the page, not only inside the field.
@@ -369,10 +377,10 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
           <textarea ref={field} rows={1} value={text} onChange={(e) => type(e.target.value)} onPaste={() => { pasted.current = true; }}
             inputMode="url" enterKeyHint="go"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); } }}
-            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
+            aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB && mouse ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
             className="field-sizing-content min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
           {WEB && !text && !media && (
-            <button type="button" onClick={() => { warmUp(); filePicker.current?.click(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
+            <button type="button" onClick={() => { warmUp(); choose(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
               Choose files
             </button>
           )}
@@ -457,7 +465,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
         <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Links are fetched straight from their site.</p>
       ) : <p className="pt-4 text-center text-sm text-muted">
         Or{" "}
-        <button type="button" onClick={() => filePicker.current?.click()} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
+        <button type="button" onClick={choose} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
           choose files
         </button>{" "}
         from your {APP ? "phone" : "computer"} to convert, compress or trim.

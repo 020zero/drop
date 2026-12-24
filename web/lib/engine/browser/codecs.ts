@@ -85,6 +85,24 @@ async function scratchFile(name: string) {
   return { target: new StreamTarget(writable, { chunked: true, chunkSize: 4 * 1024 * 1024 }), file };
 }
 
+/**
+ * Encoders on phones often lack H.264's profile "High". Mediabunny asks for nothing else, except in Safari, and would report
+ * that there is no encoder at all. FFmpeg then did the work on one processor core, many times slower. So where "High" is
+ * missing, what is asked of the browser is changed to the best profile there is.
+ */
+let settled: Promise<void> | null = null;
+const settleH264 = () => (settled ??= (async () => {
+  const can = (profile: string) => VideoEncoder.isConfigSupported({ codec: `avc1.${profile}1f`, width: 1280, height: 720, bitrate: 2_000_000, framerate: 30 }).then((answer) => answer.supported, () => false);
+  if (await can("6400")) return;
+  const profile = (await can("4d00")) ? "4d00" : (await can("42e0")) ? "42e0" : null; // "Main" or "Baseline"
+  if (!profile) return;
+  const fitting = (config: VideoEncoderConfig): VideoEncoderConfig => ({ ...config, codec: config.codec.replace(/^avc1\.6400/, `avc1.${profile}`) });
+  const { isConfigSupported } = VideoEncoder;
+  const { configure } = VideoEncoder.prototype;
+  VideoEncoder.isConfigSupported = (config) => isConfigSupported.call(VideoEncoder, fitting(config));
+  VideoEncoder.prototype.configure = function (config) { configure.call(this, fitting(config)); };
+})());
+
 const rate = (bitrate: number) => new Quality({ bitrate: Math.round(bitrate), bitrateMode: "variable" });
 
 async function prepareAudio(codec: string, channels: number, sampleRate: number) {
@@ -123,6 +141,7 @@ export async function convert(file: File, facts: Facts, options: JobOptions, scr
     // With the index at the front a video starts playing before it has loaded, but until then all of it is in memory.
     const index = { fastStart: small ? "in-memory" as const : false as const };
     format = ext === "mp4" ? new Mp4OutputFormat(index) : ext === "mov" ? new MovOutputFormat(index) : ext === "webm" ? new WebMOutputFormat() : new MkvOutputFormat();
+    if (!plan.copyVideo && plan.codec === "h264") await settleH264();
     video = plan.copyVideo ? {} : { codec: THEIRS[plan.codec], width: plan.width, height: plan.height, fit: "fill", quality: rate(plan.videoRate), forceTranscode: true, keyFrameInterval: 4 };
     if (facts.acodec && !plan.copyAudio) {
       audio = { codec: plan.audioCodec, quality: rate(plan.audioRate), forceTranscode: true, numberOfChannels: Math.min(facts.channels ?? 2, 2), ...((facts.sampleRate ?? 0) > 48_000 ? { sampleRate: 48_000 } : {}) };
