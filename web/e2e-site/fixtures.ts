@@ -14,6 +14,8 @@ export const decodes = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "er
 export const played = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1e8 }).length / 16_000;
 /** The size a player shows, with the turn that phones store beside the picture. */
 export const shown = (path: string) => execFileSync(tool("ffmpeg"), ["-v", "error", "-i", path, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1e8 }).subarray(16, 24).reduce<number[]>((size, byte, i) => { size[i >> 2] = (size[i >> 2] ?? 0) * 256 + byte; return size; }, []);
+/** A fingerprint of the packets in a file. Equal ones mean that nothing was encoded again. */
+export const packets = (path: string, kind: "v" | "a") => execFileSync(tool("ffmpeg"), ["-v", "error", "-i", path, "-map", `0:${kind}:0`, "-c", "copy", "-f", "md5", "-"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }).trim();
 /** One pixel as [r, g, b]. */
 export const pixel = (path: string, x: number, y: number, at = 0) => [...execFileSync(tool("ffmpeg"), ["-v", "error", "-ss", String(at), "-i", path, "-frames:v", "1", "-vf", `crop=1:1:${x}:${y},format=rgb24`, "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "pipe"] })];
 
@@ -31,6 +33,7 @@ export default function setup() {
   // Red for a second, then green, then blue, so a cut or a frame can be checked by its colour.
   make("colours.mp4", "-f", "lavfi", "-i", "color=red:s=320x240:r=25:d=1", "-f", "lavfi", "-i", "color=lime:s=320x240:r=25:d=1", "-f", "lavfi", "-i", "color=blue:s=320x240:r=25:d=2", "-f", "lavfi", "-i", "sine=440:d=4",
     "-filter_complex", "[0][1][2]concat=n=3[v]", "-map", "[v]", "-map", "3:a", "-c:v", "libx264", "-g", "250", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac");
+  make("clip.mov", "-i", file("clip.mp4"), "-c", "copy");
   make("phone.mp4", "-display_rotation", "90", "-i", file("clip.mkv"), "-c:v", "copy", "-c:a", "aac");
   make("noisy.mp4", "-f", "lavfi", "-i", "mandelbrot=s=1280x720:r=30", "-f", "lavfi", "-i", "anoisesrc=d=12:a=0.2", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "9M", "-pix_fmt", "yuv420p", "-c:a", "aac");
   make("sound.m4a", "-i", file("clip.mp4"), "-vn", "-c:a", "aac");
