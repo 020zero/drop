@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
 - The preview of a link no longer disappears when the same link is pasted again.
 - Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
+- Website: iPhones greyed out songs in their list of files, so sound could not be converted there. Songs can be chosen now.
 - Website: the text in the field fits on narrow phones.
 - Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
 - Website: Chrome on phones with little memory opens very large photos smaller. DROP now says so.

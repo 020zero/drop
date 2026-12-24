@@ -2,8 +2,8 @@ import { isAbort } from "./engine/types";
 
 /** What the file dialogs offer. Browsers do not count every one of these endings as a video. */
 export const VIDEO = "video/*,.mkv,.avi,.flv,.wmv,.ts";
-/** Safari on iPhones takes audio/* for videos and greys out every song, so the endings are named too. */
-export const SOUND = "audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.caf,.flac,.ogg,.oga,.opus,.amr,.wma";
+/** Safari on iPhones takes audio/* for videos and greys out every song, so the endings are named too. It does not know .caf by its ending. */
+export const SOUND = "audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.caf,.flac,.ogg,.oga,.opus,.amr,.wma,audio/x-caf";
 export const MEDIA = `${VIDEO},${SOUND},image/*`;
 
 /*

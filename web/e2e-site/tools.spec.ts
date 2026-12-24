@@ -279,6 +279,16 @@ test("a video filmed upright stays upright", async ({ page }) => {
   expect(shown(path)).toEqual([360, 640]);
 });
 
+for (const name of ["tone.caf", "tone.aiff", "tone.wma", "tone.amr"]) {
+  test(`${name} becomes MP3`, async ({ page }) => {
+    test.skip(!existsSync(file(name)), "this FFmpeg cannot write it");
+    await add(page, "audio-converter/", name);
+    const { path } = await save(page);
+    expect(stream(path, "audio").codec_name).toBe("mp3");
+    expect(length(path)).toBeCloseTo(4, 0);
+  });
+}
+
 for (const name of ["old.avi", "old.wmv", "old.flv", "stream.ts", "clip.mkv", "clip.webm"]) {
   test(`${name} becomes MP4 with a preview`, async ({ page }) => {
     await add(page, "video-converter/", name);
