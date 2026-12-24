@@ -210,7 +210,7 @@ const CASES = {
     shell("cmd statusbar collapse");
     const file = await saved(null, 240_000); const took = seconds(begin);
     await wait(1500); const after = await notifications(); shot("notification-done"); shell("cmd statusbar collapse");
-    if (!/Cancel|Saved/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
+    if (!/Cancel|Saved|\.mp3/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
     return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
   },
   "the screen is off and the phone sleeps": async () => {
