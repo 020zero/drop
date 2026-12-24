@@ -106,6 +106,7 @@ const OLD_IPHONE = `{ const { getContext } = OffscreenCanvas.prototype;
 test("a photo of 24 megapixels keeps its size", async ({ page }) => {
   await add(page, "image-converter/", "photo24.jpg");
   expect(stream((await save(page)).path, "video")).toMatchObject({ width: 5712, height: 4284 });
+  await expect(page.getByText("opened the photo smaller")).toHaveCount(0);
 });
 
 test("an old iPhone says that a photo is too large, and makes it smaller", async ({ page, context }) => {
@@ -119,6 +120,17 @@ test("an old iPhone says that a photo is too large, and makes it smaller", async
   const { path } = await save(page);
   expect(stream(path, "video")).toMatchObject({ width: 4000, height: 3000 });
   expect(pixel(path, 3900, 2900).some((part) => part > 0)).toBe(true);
+});
+
+/** Chrome on a phone with little memory: a large photo is opened at seven eighths of its size. */
+const LITTLE_MEMORY = `{ const open = createImageBitmap;
+  self.createImageBitmap = async (source, ...rest) => { const full = await open(source, ...rest); return source instanceof Blob && full.width > 4000 ? open(full, { resizeWidth: Math.round(full.width * 7 / 8), resizeHeight: Math.round(full.height * 7 / 8) }) : full; }; }`;
+
+test("DROP says when the browser opened a photo smaller", async ({ page, context }) => {
+  await pretend(context, LITTLE_MEMORY);
+  await add(page, "image-converter/", "photo24.jpg");
+  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 4998, height: 3749 });
+  await expect(page.getByText("To save memory, this browser opened the photo smaller: 4998 × 3749 instead of 5712 × 4284.")).toBeVisible();
 });
 
 test("compressing to a size stays under it", async ({ page }) => {

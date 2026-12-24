@@ -42,6 +42,15 @@ export async function openPicture(file: Blob, type: string | null): Promise<Imag
   }
 }
 
+/** Width and height as a JPEG file states them. Chrome opens a large one smaller on a phone with little memory, and does not say so. */
+export function jpegSize(data: Uint8Array): [number, number] | null {
+  for (let at = 2; at + 8 < data.length && data[at] === 0xff; at += 2 + data[at + 2] * 256 + data[at + 3]) {
+    const kind = data[at + 1];
+    if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) return [data[at + 7] * 256 + data[at + 8], data[at + 5] * 256 + data[at + 6]];
+  }
+  return null;
+}
+
 type Drawable = ImageBitmap | OffscreenCanvas;
 const TOO_LARGE = "This picture is too large for this browser. A smaller width under More options helps.";
 
