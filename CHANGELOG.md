@@ -15,7 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- A target size is a limit now. A video that is already smaller is saved without compressing it, and a short cut gets no more data than it had. Before, both could come out larger than the original.
+- Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
+- Website: the finished size is now checked for old formats such as AVI and WMV too. If it came out above the target, DROP tries again with less data.
 
 ## [1.1.0] - 2026-12-24
 

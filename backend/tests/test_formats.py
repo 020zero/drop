@@ -90,6 +90,8 @@ def test_target_size_is_a_limit():
     small = dataclasses.replace(H264, size=9_000_000)
     assert plan({"compression": "target", "target_mb": 25}, small).copies_all
     assert plan({"compression": "target", "target_mb": 5}, small).reencodes_video
+    louder = plan({"compression": "target", "target_mb": 25, "audio_bitrate": 320}, small).passes[1]
+    assert int(louder[louder.index("-b:a") + 1].rstrip("k")) <= media.target_bitrates(25, small.duration, True)[1]
     cut = plan({"compression": "target", "target_mb": 25, "trim_start": 5.0}, small)
     rate = int(cut.passes[1][cut.passes[1].index("-b:v") + 1].rstrip("k"))
     assert rate <= small.size * 8 / 1000 / small.duration * 1.1

@@ -95,9 +95,11 @@ export function targetRates(megabytes: number, length: number | null, sound: boo
   return { video: (total - audio) * 1000, audio: audio * 1000 };
 }
 
-/** A target size is a limit. A file that is already below it moves over as it is, instead of growing towards it. */
+/** A target size is a limit. A file that is already below it moves over as it is instead of growing towards it, unless something in it has to be converted. */
 export const belowTarget = (facts: Facts, options: JobOptions) =>
-  options.compression === "target" && !windowOf(options, facts.duration) && facts.size <= options.target_mb! * 1024 * 1024;
+  options.compression === "target" && facts.size <= options.target_mb! * 1024 * 1024 && !windowOf(options, facts.duration)
+  && Boolean(HOLDS_VIDEO[options.container]?.includes(facts.vcodec ?? "")) && (!options.video_codec || options.video_codec === facts.vcodec) && !(options.height && shortSide(facts) > options.height)
+  && (!facts.acodec || (HOLDS_AUDIO[options.container].includes(facts.acodec) && !options.audio_bitrate));
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 

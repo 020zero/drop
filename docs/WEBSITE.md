@@ -73,7 +73,7 @@ Memory that the browser uses outside the page, for example on the video chip, is
 Every new visitor receives it, so its size decides how many visits fit into GitHub's traffic. It holds all pages and everything that converts common files, about 950 KB as sent. Three things are left out:
 
 - **FFmpeg.** It is kept once a file needed it.
-- **The AAC encoder.** Many browsers have one built in. `components/offline.tsx` asks, and adds DROP's where there is none, such as in Firefox.
+- **The AAC encoder.** Many browsers have one built in. `components/offline.tsx` asks, and `sw.js` adds DROP's where there is none, such as in Firefox.
 - **Letters of other alphabets** in DROP's fonts. The system has fonts for them.
 
 With a data saver on, the copy waits until a file or a link is used.

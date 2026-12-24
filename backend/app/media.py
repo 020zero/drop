@@ -209,13 +209,13 @@ def target_bitrates(target_mb: float, length: float | None, has_audio: bool) -> 
 
 
 def below_target(video: Source, audio: Source | None, options: dict) -> bool:
-    """A target size is a limit. A file that is already below it can move over as it is, instead of growing towards it."""
-    container = options["container"]
+    """A target size is a limit. A file that is already below it moves over as it is instead of growing towards it, unless something in it has to be converted."""
+    container, sound = options["container"], audio.acodec if audio else None
     if options.get("compression") != "target" or trim_window(options, video.duration) != (None, None):
         return False
     size = video.size + (audio.size if audio and audio is not video else 0)
-    return (size <= options["target_mb"] * 1024 * 1024 and video.vcodec in CONTAINER_VIDEO[container]
-            and options.get("video_codec") in (None, video.vcodec) and (audio.acodec if audio else None) in {None, *CONTAINER_AUDIO[container]})
+    return (size <= options["target_mb"] * 1024 * 1024 and video.vcodec in CONTAINER_VIDEO[container] and options.get("video_codec") in (None, video.vcodec)
+            and (not sound or (sound in CONTAINER_AUDIO[container] and not options.get("audio_bitrate"))))
 
 
 def _encoder(codec: str, level: str) -> list[str]:

@@ -184,7 +184,12 @@ test("the copy for offline use holds what is needed and nothing else", async ({ 
   await visit(true, true);
   await page.waitForTimeout(2500);
   expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0); // nothing extra while someone saves data
-  await add(page, "song.mp3");
+  // Pasting counts as using it. No field changes then, and nothing is dropped.
+  await page.evaluate(async () => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([await (await fetch("../icon-192.png")).blob()], "pasted.png", { type: "image/png" }));
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  });
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   const files = await kept();
   expect(files.some((url) => url.includes("mp3-encoder"))).toBe(true);
@@ -192,7 +197,8 @@ test("the copy for offline use holds what is needed and nothing else", async ({ 
   await context.clearCookies();
   await page.evaluate(async () => { for (const one of await navigator.serviceWorker.getRegistrations()) await one.unregister(); for (const name of await caches.keys()) await caches.delete(name); });
   await visit(false, false);
-  await expect.poll(async () => (await kept()).some((url) => url.includes("aac-encoder")), { timeout: 20_000 }).toBe(true);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  expect((await kept()).some((url) => url.includes("aac-encoder"))).toBe(true); // there from the start, not later
 });
 
 test("unknown pages lead back", async ({ page }) => {

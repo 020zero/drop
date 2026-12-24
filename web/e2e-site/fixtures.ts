@@ -25,6 +25,8 @@ export default function setup() {
   const make = (name: string, ...args: string[]) => existsSync(join(MEDIA, name)) || execFileSync(tool("ffmpeg"), ["-v", "error", "-y", ...args, join(MEDIA, name)]);
   const clip = ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=4", "-f", "lavfi", "-i", "sine=440:d=4"];
   make("old.avi", ...clip, "-c:v", "mpeg4", "-c:a", "libmp3lame");
+  make("talk.avi", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=5", "-f", "lavfi", "-i", "anoisesrc=a=0.2:seed=1", "-t", "60", "-c:v", "mpeg4", "-b:v", "80k", "-c:a", "libmp3lame", "-b:a", "96k");
+  make("short.avi", "-f", "lavfi", "-i", "mandelbrot=s=640x360:r=25", "-f", "lavfi", "-i", "sine=440", "-t", "4", "-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-b:a", "64k");
   make("old.wmv", ...clip, "-c:v", "wmv2", "-c:a", "wmav2");
   make("old.flv", ...clip, "-c:v", "flv1", "-ar", "44100", "-c:a", "libmp3lame");
   make("stream.ts", ...clip, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac");

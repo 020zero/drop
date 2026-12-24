@@ -1,3 +1,4 @@
+import { USED } from "../../hosted";
 import { needsApp } from "../../sites";
 import type { Codec, Job, JobItem, JobOptions, Media } from "../../types";
 import { ApiError, type Engine, type Listener } from "../types";
@@ -54,6 +55,7 @@ export function browserEngine(): Engine {
   /** Sends one question to a worker and waits for its answer. */
   const ask = <T extends Answer["type"]>(worker: Worker, question: Ask, type: T, onProgress?: (progress: Progress) => void) =>
     new Promise<Extract<Answer, { type: T }>>((resolve, reject) => {
+      if (question.type !== "codecs") window.dispatchEvent(new Event(USED)); // that one only warms up
       worker.onmessage = ({ data }: MessageEvent<Answer>) => {
         if (data.type === "progress") onProgress?.(data.progress);
         else if (data.type === "error") reject(new ApiError(data.code ?? "browser", data.message));

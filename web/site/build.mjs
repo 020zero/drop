@@ -32,7 +32,7 @@ const worker = parts.find(([, output]) => output.entryPoint?.endsWith("worker.ts
 const aac = parts.find(([path]) => path.includes("aac-encoder"))[0].split("/").pop();
 
 rmSync(OUT, { recursive: true, force: true });
-execSync("npx next build", { cwd: WEB, stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_DROP_WEB: "1", NEXT_PUBLIC_DROP_BASE: BASE, NEXT_PUBLIC_DROP_WORKER: `${BASE}/worker/${worker}`, NEXT_PUBLIC_DROP_AAC: `${BASE}/worker/${aac}`, DROP_OUT_DIR: "out-web", NEXT_TELEMETRY_DISABLED: "1" } });
+execSync("npx next build", { cwd: WEB, stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_DROP_WEB: "1", NEXT_PUBLIC_DROP_BASE: BASE, NEXT_PUBLIC_DROP_WORKER: `${BASE}/worker/${worker}`, DROP_OUT_DIR: "out-web", NEXT_TELEMETRY_DISABLED: "1" } });
 
 const files = () => readdirSync(OUT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(OUT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
 const text = (name) => readFileSync(join(OUT, name), "utf8");
@@ -99,7 +99,7 @@ The exact source and build steps for it: https://github.com/ffmpegwasm/ffmpeg.wa
 
 /*
  * What a visitor keeps for use without internet: every page, the data that Next.js needs to move between them, and what converts files.
- * Not kept are letters of other alphabets, for which the system has fonts, and the encoder that components/offline.tsx adds where it is needed.
+ * Not kept are letters of other alphabets, for which the system has fonts, and the AAC encoder, which sw.js adds where the browser has none.
  * The main menu is loaded ahead in pieces. Other links only ask for index.txt.
  */
 const stored = files().filter((name) => !/^(engine\/|sitemap|robots|licenses|social|\.nojekyll|404|_not-found)|\.map$/.test(name))
@@ -107,6 +107,6 @@ const stored = files().filter((name) => !/^(engine\/|sitemap|robots|licenses|soc
   .filter((name) => !/(^|\/)__next\./.test(name) || /^(media-downloader\/)?__next\./.test(name));
 const stamp = hash(stored.map((name) => `${name}${hash(readFileSync(join(OUT, name))).digest("hex")}`).join()).digest("hex").slice(0, 12);
 const kept = stored.map((name) => `${BASE}/${name.replace(/index\.html$/, "")}`);
-writeFileSync(join(OUT, "sw.js"), readFileSync(join(WEB, "site/sw.js"), "utf8").replace("@VERSION@", stamp).replace('["@FILES@"]', JSON.stringify(kept)).replace("@ENGINE@", ENGINE));
+writeFileSync(join(OUT, "sw.js"), readFileSync(join(WEB, "site/sw.js"), "utf8").replace("@VERSION@", stamp).replace('["@FILES@"]', JSON.stringify(kept)).replace("@AAC@", `${BASE}/worker/${aac}`).replace("@ENGINE@", ENGINE));
 const size = (names) => (names.reduce((sum, name) => sum + readFileSync(join(OUT, name)).length, 0) / 1024 / 1024).toFixed(1);
 console.log(`Built ${pages.length} pages. ${size(files())} MB in all, ${size(stored)} MB kept for offline use.`);

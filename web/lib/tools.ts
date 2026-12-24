@@ -105,7 +105,7 @@ export const TASKS: Tool[] = [
     description: "Take the original sound out of a video without converting it, as M4A, OPUS or WAV, or choose MP3. Free, on your own device, with no upload.",
     heading: "Extract audio from\u00a0video", lead: "Save the sound exactly as it is in the video.", accept: VIDEO, preset: { mode: "audio", format: "original" },
     notes: [PRIVATE,
-      { question: "Which file do I get?", answer: "The kind that is already in the video. MP4 and MOV usually give M4A, WEBM gives OPUS, and some cameras give WAV." },
+      { question: "Which file do I get?", answer: "The kind that is already in the video. MP4 and MOV usually give M4A, WEBM gives OPUS or OGG, and some cameras give WAV." },
       { question: "Why not MP3?", answer: "Because nothing is lost this way, and it takes only a moment. If a player refuses the file, choose MP3 under Format or go to [Video to MP3](video-to-mp3)." },
       { question: "Can I save only a part?", answer: "Yes, with the trim handles under More options. The sound is copied, so the cut can be off by up to a quarter of a second." }],
   },
