@@ -1,0 +1,29 @@
+name: Script engine for a home test
+
+# The engine that the Android app uses for YouTube, built for Windows, so it can be tried on a normal home connection.
+on:
+  push:
+    branches: [android-prototype]
+    paths: [".github/workflows/phone-qjs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          source android/native/versions.sh
+          curl -fsSL --retry 3 -o q.tar.gz "$URL_quickjs"
+          echo "$SHA256_quickjs  q.tar.gz" | sha256sum --check
+          mkdir q && tar -xzf q.tar.gz -C q --strip-components=1
+          cmake -S q -B build >/dev/null && cmake --build build --config Release --target qjs_exe | tail -3
+          mkdir out && find build -name "qjs.exe" -exec cp {} out/ \; && ls -l out && out/qjs.exe -e "console.log([1,2,3].map((n) => n * 2).join())"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qjs-windows, path: out, retention-days: 7 }
