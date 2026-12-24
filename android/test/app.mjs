@@ -3,7 +3,7 @@
  * node android/test/app.mjs <folder for results> [part of a name]
  */
 import { execFileSync } from "node:child_process";
-import { APP, adb, choose, close, inspect, nodes, pasted, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
+import { APP, adb, again, choose, close, inspect, nodes, pasted, quiet, saved, seconds, share, shell, shot, start, tap, wait, words } from "./phone.mjs";
 
 const only = (process.argv[3] ?? "").toLowerCase();
 const FILM = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"; // ten minutes, 62 MB
@@ -38,6 +38,16 @@ const CASES = {
     await pasted(page, SMALL);
     return (await page.locator("form [aria-live]").innerText()).replace(/\s+/g, " ").slice(0, 80);
   },
+  "the back button": async () => {
+    const home = page.url();
+    await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/);
+    shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 });
+    shell("input keyevent BACK"); await wait(1500);
+    const front = shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").trim();
+    if (front.includes(APP)) throw new Error(`DROP is still in front: ${front}`);
+    page = await start();
+    return "from History to the start, then out of the app";
+  },
   "other apps get nothing": async () => {
     const port = shell("cat /proc/net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[1]?.startsWith("0100007F:") && l[3] === "0A").map((l) => parseInt(l[1].split(":")[1], 16));
     const answers = port.map((p) => `${p}: ${execFileSync("adb", ["shell", `printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | nc -w 3 127.0.0.1 ${p} | head -1`], { encoding: "utf8" }).trim()}`);
@@ -66,11 +76,11 @@ const CASES = {
     shell("cmd statusbar collapse");
     const file = await saved(null, 240_000); const took = seconds(begin);
     await wait(1500); const after = await notifications(); shot("notification-done"); shell("cmd statusbar collapse");
-    if (!seen || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
+    if (!/Cancel/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
     return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
   },
   "cancelled from the notification": async () => {
-    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4", quality: "144p|^180p|^360p" }).catch(() => undefined);
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); // takes minutes
     quiet(); const before = downloads().length;
     await press(page); await wait(2000);
     shell("input keyevent HOME"); await wait(800); await notifications(); shot("notification-cancel");
@@ -109,7 +119,8 @@ for (const [name, work] of Object.entries(CASES)) {
     bad += 1;
     console.log(`NO  ${name} | ${String(problem.message).split("\n").slice(0, 2).join(" ").slice(0, 400)}`);
     shot(`${name}-problem`);
-    shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`);
+    shell("cmd statusbar collapse"); shell(`am start -n ${APP}/.MainActivity`); await wait(1000);
+    page = await again(page);
   }
 }
 const stuck = adb("logcat", "-d", "-b", "events").split("\n").filter((line) => line.includes("am_anr") && line.includes(APP));

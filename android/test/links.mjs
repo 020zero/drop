@@ -3,16 +3,16 @@
  * looks at the files that arrived in the Downloads folder: node android/test/links.mjs <folder for results> [part of a name]
  */
 import { readFileSync } from "node:fs";
-import { choose, close, inspect, pasted, quiet, saved, seconds, share, shell, shot, start } from "./phone.mjs";
+import { again, choose, close, inspect, pasted, quiet, saved, seconds, share, shell, shot, start } from "./phone.mjs";
 
 const only = (process.argv[3] ?? "").toLowerCase();
 const LINKS = JSON.parse(readFileSync(new URL("./links.json", import.meta.url))).filter((l) => l.name.toLowerCase().includes(only));
-const page = await start();
+let page = await start();
 shot("start");
 let bad = 0;
 for (const { name, link, ...how } of LINKS) {
   try {
-    quiet();
+    quiet(name);
     const shared = Date.now();
     shell(share(link));
     await pasted(page, link);
@@ -28,6 +28,7 @@ for (const { name, link, ...how } of LINKS) {
     bad += 1;
     console.log(`NO  ${name} | ${String(problem.message).split("\n")[0].slice(0, 260)}`);
     shot(`${name}-problem`);
+    page = await again(page);
   }
 }
 console.log(shell("ls -la /sdcard/Download/"));

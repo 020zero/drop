@@ -59,11 +59,13 @@ class MainActivity : Activity() {
         cover = layoutInflater.inflate(R.layout.cover, frame, false).also { frame.addView(it) }
         setContentView(frame)
         shared = linkIn(intent)
-        CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict")
         // Phones get a new web engine several times a year. One without updates could not show the interface.
         val version = WebView.getCurrentWebViewPackage()
         val old = (version?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) < 111
-        Engine.start(this) { problem -> if (problem != null) say(problem) else if (!old) web.loadUrl(Engine.address + "/") }
+        Engine.start(this) { problem ->
+            if (problem != null) { say("$problem\n\n${getString(R.string.again)}"); cover.setOnClickListener { recreate() } }
+            else if (!old) CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict") { web.loadUrl(Engine.address + "/") }
+        }
         if (old) {
             say(getString(R.string.old_web))
             cover.setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${version?.packageName ?: "com.google.android.webview"}"))) } }
@@ -83,7 +85,7 @@ class MainActivity : Activity() {
 
     /** Apps share a link together with a sentence or a title. */
     private fun linkIn(intent: Intent?) =
-        if (intent?.action != Intent.ACTION_SEND) "" else Regex("https?://\\S+").findAll(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()).joinToString("\n") { it.value }
+        if (intent?.action != Intent.ACTION_SEND) "" else Regex("https?://\\S+").findAll(intent.getCharSequenceExtra(Intent.EXTRA_TEXT).toString()).joinToString("\n") { it.value }
 
     /** What the page may ask of the app. See web/lib/app.ts. */
     private inner class Bridge {
@@ -101,7 +103,7 @@ class MainActivity : Activity() {
     private fun save(url: String, guess: String, disposition: String?) {
         val name = Regex("filename\\*=(?:UTF-8|utf-8)''([^;]+)").find(disposition.orEmpty())?.let { Uri.decode(it.groupValues[1]) } ?: guess
         thread {
-            val said = runCatching { Downloads.save(this, url, name) }.fold({ Log.i("drop", "saved $name to $it"); "Saved to Downloads" }, { Log.e("drop", "save", it); it.message ?: "Could not save the file" })
+            val said = runCatching { Downloads.save(this, url.removePrefix(Engine.address), name) }.fold({ Log.i("drop", "saved $name to $it"); "Saved to Downloads" }, { Log.e("drop", "save", it); it.message ?: "Could not save the file" })
             runOnUiThread { Toast.makeText(this, said, Toast.LENGTH_SHORT).show() }
         }
     }

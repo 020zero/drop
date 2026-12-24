@@ -29,6 +29,7 @@ def listeners(host: str, port: int) -> list[socket.socket]:
             if os.name != "nt":  # on Windows this would let two servers share one port
                 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind((address, port))
+            port = listener.getsockname()[1]  # 0 stands for any free one, and both addresses then share it
             ready.append(listener)
         except OSError:
             if listener:
@@ -39,14 +40,17 @@ def listeners(host: str, port: int) -> list[socket.socket]:
 
 
 def end_with_parent() -> None:
-    """The Android app holds our input open. When Android stops the app, nobody else would stop this server."""
+    """The Android app holds this program's input open. When Android stops the app, nobody else would stop this server."""
     while sys.stdin.buffer.read(1):
         pass
     os._exit(0)
 
 
 if __name__ == "__main__":
+    sockets = listeners(os.environ.get("DROP_BIND", "127.0.0.1"), int(os.environ.get("DROP_PORT", "8000")))
     if os.environ.get("DROP_ACCESS_KEY"):
+        # The app asks for any free port and learns it from here, so no other app can take it in between.
+        print("port", sockets[0].getsockname()[1], flush=True)
         threading.Thread(target=end_with_parent, daemon=True).start()
     config = uvicorn.Config(
         create_app(), log_level="info", access_log=False, server_header=False,
@@ -54,4 +58,4 @@ if __name__ == "__main__":
         # Open event streams would otherwise hold shutdown forever.
         timeout_graceful_shutdown=3,
     )
-    uvicorn.Server(config).run(sockets=listeners(os.environ.get("DROP_BIND", "127.0.0.1"), int(os.environ.get("DROP_PORT", "8000"))))
+    uvicorn.Server(config).run(sockets=sockets)

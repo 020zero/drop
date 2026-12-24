@@ -1,7 +1,7 @@
 /* What both tests of the app need: the phone, its own windows, DROP's page inside the app, and a look at saved files. */
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const { _android: android } = createRequire(join(process.cwd(), "web/package.json"))("@playwright/test");
@@ -14,7 +14,12 @@ export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
 export const shot = (name) => writeFileSync(join(out, `${name.replace(/[^\w.-]+/g, "-")}.png`), execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 28 }));
 export const said = () => adb("logcat", "-d", "-s", "drop:V", "AndroidRuntime:E");
-export const quiet = () => adb("logcat", "-c");
+const LOGS = [["drop:V", "AndroidRuntime:E", "ActivityManager:I", "ActivityTaskManager:W", "chromium:W", "lowmemorykiller:V", "cr_*:W"], ["-b", "crash"]];
+/** Starts a new log, and keeps the old one in a file. */
+export const quiet = (name = "") => {
+  for (const kind of LOGS) appendFileSync(join(out, "log.txt"), `\n== ${name} ${kind[0]}\n${adb("logcat", "-d", ...(kind[0] === "-b" ? kind : ["-s", ...kind]))}`);
+  adb("logcat", "-c"); adb("logcat", "-c", "-b", "crash");
+};
 
 const plain = (text) => text.replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(code)).replaceAll("&amp;", "&");
 /** Everything in Android's own windows, with the middle of each part. */
@@ -61,6 +66,9 @@ export async function start(...how) {
   return page;
 }
 
+/** Why a page went away: Android ended the web engine, or DROP itself broke down. */
+export const reason = () => adb("logcat", "-d").split("\n").filter((line) => /AndroidRuntime|F DEBUG|the web engine ended|lowmemorykiller|am_kill|Killing \d+|has died|FATAL|Fatal signal/.test(line)).slice(0, 14).map((line) => line.slice(31, 260)).join("\n     ");
+
 export const share = (link) => `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${link.replaceAll("'", "")}' -n ${APP}/.MainActivity`;
 
 export async function pasted(page, link) {
@@ -103,4 +111,11 @@ export function inspect({ name, uri }) {
   return `${about.streams.map((s) => s.codec_name + (s.width ? ` ${s.width}x${s.height}` : s.sample_rate ? ` ${s.sample_rate} Hz` : "")).join(" + ")}, ${Number(about.format.duration ?? 0).toFixed(1)} s, ${(about.format.size / 1e6).toFixed(2)} MB, ${plays}`;
 }
 
-export const close = () => device.close();
+/** After a problem: the page as it is, or a new start if it went away. */
+export const again = async (page) => {
+  if (page?.isClosed() === false) return page;
+  console.log(`     the page went away: ${reason() || "no reason in the log"}`);
+  return start();
+};
+
+export const close = () => { quiet("end"); return device.close(); };

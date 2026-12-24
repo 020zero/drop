@@ -39,9 +39,10 @@ class DownloadService : Service() {
     override fun onTimeout(id: Int, type: Int) = stopSelf()
 
     private fun watch() {
-        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drop:downloads")
+        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drop:downloads").apply { setReferenceCounted(false) }
         val kept = prefs(this)
         var quiet = 0
+        var shown = "" to 0L
         while (true) {
             awake.acquire(60_000)
             var active = 0
@@ -59,7 +60,12 @@ class DownloadService : Service() {
             }
             if (active > 0) {
                 quiet = 0
-                notes.notify(1, progress(if (active > 1) "$active downloads" else title, percent / active))
+                val what = if (active > 1) "$active downloads" else title
+                val now = "$what ${(percent / active).toInt()}"
+                if (now != shown.first && SystemClock.elapsedRealtime() - shown.second > 1500) {
+                    shown = now to SystemClock.elapsedRealtime()
+                    notes.notify(1, progress(what, percent / active))
+                }
             } else if (++quiet > 2 && stopSelfResult(newest)) break
             SystemClock.sleep(700)
         }

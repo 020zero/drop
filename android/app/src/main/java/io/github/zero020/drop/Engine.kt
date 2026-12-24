@@ -10,8 +10,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.net.URL
 import java.security.SecureRandom
 import java.util.zip.ZipInputStream
@@ -24,7 +22,7 @@ object Engine {
 
     /** Any app on the phone can reach the port, so every request has to carry this. It is new at every start and never leaves the app. */
     private val key = ByteArray(32).also { SecureRandom().nextBytes(it) }.let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) }
-    private val port by lazy { ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort } }
+    @Volatile private var port = 0
     val address get() = "http://127.0.0.1:$port"
     val cookie get() = "$COOKIE=$key"
 
@@ -61,15 +59,17 @@ object Engine {
         val built = ProcessBuilder("$programs/libdrop_python.so", "-I", "-X", "utf8", "$home/drop/backend/run.py").directory(app.filesDir).redirectErrorStream(true)
         built.environment().putAll(mapOf(
             "DROP_PYTHON_HOME" to home.path, "LD_LIBRARY_PATH" to programs, "HOME" to app.filesDir.path, "TMPDIR" to app.cacheDir.path,
-            "DROP_BIND" to "127.0.0.1", "DROP_PORT" to "$port", "DROP_ACCESS_KEY" to key,
+            "DROP_BIND" to "127.0.0.1", "DROP_PORT" to "0", "DROP_ACCESS_KEY" to key,
             "DROP_DATA_DIR" to File(app.noBackupFilesDir, "data").path, "DROP_WEB_DIR" to "$home/drop/web",
             "DROP_RETENTION_HOURS" to "1", "DROP_UPLOAD_RETENTION_HOURS" to "1", // what is in Downloads already does not need a second place for long
             "DROP_FFMPEG" to "$programs/libdrop_ffmpeg.so", "DROP_FFPROBE" to "$programs/libdrop_ffprobe.so", "DROP_QUICKJS" to "$programs/libdrop_qjs.so", "DROP_SCRIPTS" to Scripts.address,
         ))
+        port = 0
         val started = built.start()
         process = started
-        thread(name = "engine-log", isDaemon = true) { started.inputStream.bufferedReader().forEachLine { Log.i(TAG, it) } }
-        while (!answers()) {
+        val told = Regex("port (\\d+)")
+        thread(name = "engine-log", isDaemon = true) { started.inputStream.bufferedReader().forEachLine { line -> told.matchEntire(line)?.let { port = it.groupValues[1].toInt() } ?: Log.i(TAG, line) } }
+        while (port == 0 || !answers()) {
             if (!started.isAlive) error("The engine stopped with code ${started.exitValue()}")
             if (SystemClock.elapsedRealtime() - unpacked > 60_000) { started.destroyForcibly(); error("The engine did not answer") }
             SystemClock.sleep(40)
@@ -79,11 +79,14 @@ object Engine {
 
     private fun answers() = runCatching { request("/api/health").run { (responseCode == 200).also { disconnect() } } }.getOrDefault(false)
 
-    fun request(path: String): HttpURLConnection =
-        (URL(if (path.startsWith("http")) path else address + path).openConnection() as HttpURLConnection).apply {
+    /** Only to DROP's own server, because the key goes along. */
+    fun request(path: String): HttpURLConnection {
+        require(path.startsWith("/")) { "Not an address of DROP" }
+        return (URL(address + path).openConnection() as HttpURLConnection).apply {
             setRequestProperty("Cookie", cookie)
             connectTimeout = 3000
         }
+    }
 
     fun json(path: String, method: String = "GET"): JSONObject = request(path).run {
         requestMethod = method
