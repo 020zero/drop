@@ -1,8 +1,10 @@
+import { APP } from "../app";
 import { HOSTED } from "../hosted";
 import type { Job, Media } from "../types";
 import { ApiError, type ServerEngine } from "./types";
 
-const OFFLINE = new ApiError("offline", HOSTED ? "DROP is not responding. Check your connection, or try again in a minute." : "DROP is not responding. Check that the server is still running.");
+const OFFLINE = new ApiError("offline", APP ? "DROP is not responding. It starts again by itself, so try again in a moment."
+  : HOSTED ? "DROP is not responding. Check your connection, or try again in a minute." : "DROP is not responding. Check that the server is still running.");
 
 function toError(body: unknown, status: number): ApiError {
   const error = (body as { error?: { code: string; message: string } } | null)?.error;
