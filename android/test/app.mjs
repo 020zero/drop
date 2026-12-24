@@ -77,25 +77,28 @@ const CASES = {
   "a 4K video": async () => {
     // YouTube has more than 1080p only in formats that many phones cannot play. YouTube refuses the machines this runs on, so its answer is put in the place of another one.
     const has = [[2160, 60, ["av1", "vp9"]], [1440, 60, ["av1", "vp9"]], [1080, 60, ["av1", "h264", "vp9"]], [720, 60, ["av1", "h264", "vp9"]], [480, 30, ["av1", "h264", "vp9"]]];
-    const asked = [];
-    await page.route("**/api/probe", async (route) => {
-      const answer = await route.fetch(), media = await answer.json();
-      await route.fulfill({ response: answer, json: { ...media, qualities: has.map(([height, fps, codecs]) => ({ height, fps, codecs, size: height * 3e5 })) } });
-    });
-    await page.route("**/api/jobs", (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      asked.push(route.request().postDataJSON().options.height); return route.abort();
-    });
+    await page.evaluate((has) => {
+      const real = window.fetch;
+      window.put = { asked: [], back: () => { window.fetch = real; } };
+      window.fetch = async (address, how) => {
+        if (how?.method === "POST" && String(address).endsWith("/api/jobs")) { window.put.asked.push(JSON.parse(how.body).options.height); throw new TypeError("not started by this test"); }
+        const answer = await real(address, how);
+        if (!String(address).endsWith("/api/probe")) return answer;
+        const qualities = has.map(([height, fps, codecs]) => ({ height, fps, codecs, size: height * 3e5 }));
+        return new Response(JSON.stringify({ ...await answer.json(), qualities }), { status: answer.status, headers: { "Content-Type": "application/json" } });
+      };
+    }, has);
     try {
       const quality = page.getByRole("combobox", { name: "Quality", exact: true });
       shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4" });
       const first = (await quality.innerText()).trim(); await press(page);
       await choose(page, { quality: "2160p" }); shot("4k"); await press(page);
-      for (let i = 0; i < 20 && asked.length < 2; i++) await wait(250);
+      let asked = [];
+      for (let i = 0; i < 20 && asked.length < 2; i++) { await wait(250); asked = await page.evaluate(() => window.put.asked); }
       if (first !== "Best for phones" || asked.join() !== "1080,2160") throw new Error(`"${first}" asked for ${asked.join(", then ") || "nothing"}`);
       await choose(page, { quality: "Best for phones" });
       return `starts with "${first}", which is 1080p, and 2160p can still be chosen`;
-    } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await page.getByRole("textbox").fill(""); }
+    } finally { await page.evaluate(() => window.put.back()); await page.getByRole("textbox").fill(""); }
   },
   "the back button": async () => {
     const home = page.url();
