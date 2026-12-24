@@ -27,7 +27,7 @@ jobs:
   iphone:
     name: Safari on iPhone with a DROP server (${{ matrix.part.name }})
     needs: files
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:

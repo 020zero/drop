@@ -27,13 +27,14 @@ touch "$OUT/begin"
 (cd "$HERE" && python3 -m http.server 8140 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! >"$OUT/server.pid")
 cd "$HERE" && xcodegen generate --quiet
 set +e
+# A new iPhone is busy with itself for some minutes, and no test gets through to it then.
+for i in $(seq 40); do load=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$load" -lt 8 ] && break; sleep 15; done; echo "$(date +%T) the Mac's load is $load after $i looks"
 for try in 1 2 3; do
   rm -rf "$OUT/run.xcresult"
   xcodebuild test -project Phone.xcodeproj -scheme Phone -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/run.xcresult" CODE_SIGNING_ALLOWED=NO $(for name in $ONLY; do echo "-only-testing:PhoneTests/PhoneTests/$name"; done) >"$OUT/xcodebuild.log" 2>&1
   code=$?
-  # On a slow Mac a fresh iPhone is still busy with itself, and then no test has even begun.
-  grep -q "failed to initialize for UI testing" "$OUT/xcodebuild.log" || break
-  echo "the iPhone was not ready yet (try $try)"; sleep 45
+  grep -q "^Test Case .* started" "$OUT/xcodebuild.log" && break
+  echo "the iPhone was not ready yet (try $try)"; sleep 60
 done
 grep -E "^SAY|^   \. |error:|Test Case .*(passed|failed)|BUILD FAILED" "$OUT/xcodebuild.log" | cut -c1-900
 echo "== arrived on the iPhone"
