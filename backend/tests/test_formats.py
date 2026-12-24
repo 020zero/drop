@@ -44,6 +44,15 @@ def test_original_language_wins():
     assert formats.pick_audio(tracks)["format_id"] == "orig"
 
 
+def test_two_cuts_of_one_video_count_as_the_same_size():
+    """YouTube calls all of these 480p."""
+    short = [video("135", 854, 470, "avc1.4D401F"), video("780", 872, 480, "vp9"), video("788", 872, 480, "av01.0.04M.08"), video("134", 640, 352, "avc1.4D401E")]
+    assert formats.pick_video(short)["format_id"] == formats.pick_video(short, 480)["format_id"] == "135"  # plays everywhere
+    assert formats.pick_video(short, None, "webm")["format_id"] == "780"
+    assert formats.pick_video(short, None, "mp4", "av1")["format_id"] == "788"
+    assert formats.pick_video([video("a", 872, 480, "avc1"), video("b", 854, 470, "avc1")])["format_id"] == "a"
+
+
 def test_describe_lists_only_what_exists():
     summary = formats.describe(CATALOGUE, 100)
     assert [q["height"] for q in summary["qualities"]] == [2160, 1080, 720, 360]
