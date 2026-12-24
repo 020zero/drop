@@ -1,17 +1,17 @@
-name: Website on phones
+name: Website on Android
 
-# The published website in the real browsers of an Android phone and an iPhone. Reads only, publishes nothing.
+# The published website in a phone's real browser. Reads only, publishes nothing.
 on:
   push:
     branches: [android-prototype]
-    paths: ["web/phone/**", ".github/workflows/phones.yml"]
+    paths: ["web/phone/*", ".github/workflows/phone-android.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: phones-${{ github.ref }}
+  group: phone-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,20 +45,3 @@ jobs:
         if: always()
         with: { name: android-chrome, path: "results/*.png", retention-days: 14 }
 
-  iphone:
-    name: Safari on iPhone
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - name: Tools and files
-        env: { HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" }
-        run: |
-          brew install --quiet ffmpeg xcodegen 2>&1 | tail -2
-          bash web/phone/media.sh media
-      - name: Use the website
-        run: bash web/phone/iphone/run.sh media results
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: iphone-safari, path: "results/shots/*.png\nresults/xcodebuild.log", retention-days: 14 }
