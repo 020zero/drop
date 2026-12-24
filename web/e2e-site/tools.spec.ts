@@ -124,6 +124,21 @@ test("an old iPhone says that a photo is too large, and makes it smaller", async
   expect(pixel(path, 3900, 2900).some((part) => part > 0)).toBe(true);
 });
 
+/** Seen on an iPhone: a very large picture gets lost on the way, and the browser writes one black dot instead. */
+const LOSES_PICTURES = `{ const { convertToBlob } = OffscreenCanvas.prototype;
+  OffscreenCanvas.prototype.convertToBlob = function (options) { const dot = new OffscreenCanvas(1, 1); dot.getContext("2d"); return convertToBlob.call(this.width > 4096 ? dot : this, options); }; }`;
+
+for (const format of ["JPG", "PNG"]) {
+  test(`a picture that the browser lost is not called finished: ${format}`, async ({ page, context }) => {
+    await pretend(context, LOSES_PICTURES);
+    await add(page, "image-converter/", "photo24.jpg");
+    await pick(page, "Format", format);
+    await page.locator("form button[type=submit]").click();
+    await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("main li").getByRole("button", { name: /^Save / })).toHaveCount(0);
+  });
+}
+
 /** Chrome on a phone with little memory: a large photo is opened at seven eighths of its size. */
 const LITTLE_MEMORY = `{ const open = createImageBitmap;
   self.createImageBitmap = async (source, ...rest) => { const full = await open(source, ...rest); return source instanceof Blob && full.width > 4000 ? open(full, { resizeWidth: Math.round(full.width * 7 / 8), resizeHeight: Math.round(full.height * 7 / 8) }) : full; }; }`;

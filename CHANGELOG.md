@@ -20,12 +20,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
 - The preview of a link no longer disappears when the same link is pasted again.
 - Facebook videos are saved as H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
+- Some YouTube Shorts arrived as AV1 because that version is a few lines larger than the H.264 one. They count as the same size now.
 - A shared Facebook link that only opens for signed-in accounts now says so.
 - Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
 - Website: iPhones greyed out songs, MKV videos and some other files in their list, so those could not be converted there. They can be chosen now.
 - Website: the text in the field fits on narrow phones.
 - Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
 - Website: Chrome on phones with little memory opens very large photos smaller. DROP now says so.
+- Website: a very large photo that the browser loses on the way is no longer saved as an empty picture.
 - Website: the finished size is now checked for old formats such as AVI and WMV too. If it came out above the target, DROP tries again with less data.
 
 ## [1.1.0] - 2026-12-24
