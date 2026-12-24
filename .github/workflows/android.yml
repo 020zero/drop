@@ -33,7 +33,7 @@ jobs:
           restore-keys: native-${{ matrix.abi }}-
       - name: Tools
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm ninja-build meson >/dev/null
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends nasm ninja-build meson >/dev/null && break; done
           echo "$ANDROID_NDK_LATEST_HOME"; ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/licenses"; gradle --version | grep Gradle; meson --version; nasm --version
       - name: Build
         run: bash android/native/build.sh ${{ matrix.abi }} work out
@@ -139,7 +139,7 @@ jobs:
         with: { name: apk-x86_64, path: apk }
       - name: Tools
         run: |
-          sudo timeout 240 apt-get update -qq && sudo timeout 240 apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start an Android phone
         run: bash web/phone/emulator.sh ${{ matrix.api }} google_apis
@@ -182,7 +182,7 @@ jobs:
       - name: Tools
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"
-          sudo timeout 240 apt-get update -qq && sudo timeout 240 apt-get install -y --no-install-recommends ffmpeg adb qemu-user-static >/dev/null
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg adb qemu-user-static >/dev/null && break; done
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start Android
         run: bash android/test/container.sh ${{ matrix.android }}

@@ -176,7 +176,7 @@ const CASES = {
     quiet(); const before = downloads().length;
     await press(page); await wait(2000);
     let presses = 0;
-    // Android makes the button anew whenever the progress changes. Without a graphics chip that takes a moment, and a press right then opens DROP.
+    // Android makes the button anew whenever the progress changes, and a press right then does nothing or opens DROP.
     while (presses < 3 && !/ cancel \d/.test(said())) {
       await leave(); await notifications(); shot("notification-cancel");
       if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel after ${presses} presses: ${words().slice(0, 200)}`);

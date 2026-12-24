@@ -66,7 +66,8 @@ class DownloadService : Service() {
                 val what = if (active > 1) "$active downloads" else title
                 doing = what
                 val now = "$what ${(percent / active).toInt()}"
-                if (now != shown.first && SystemClock.elapsedRealtime() - shown.second > 1500) {
+                // Android makes the Cancel button anew every time, and a press right then does nothing or opens DROP. So only now and then.
+                if (now != shown.first && SystemClock.elapsedRealtime() - shown.second > 5000) {
                     shown = now to SystemClock.elapsedRealtime()
                     notes.notify(1, progress(what, percent / active))
                 }
