@@ -86,6 +86,24 @@ test("a link explains itself and offers DROP, without a download button @every",
   await expect(page.getByText("YouTube links need the DROP app")).toHaveCount(0);
 });
 
+test("everything on a phone is large enough for a finger", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const small = () => page.evaluate(() => [...document.querySelectorAll("a, button, summary, input, textarea, [role=combobox]")]
+    .filter((e) => e.checkVisibility() && !e.closest("label") && !e.classList.contains("sr-only") && !e.closest(".sr-only"))
+    .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent!.trim().slice(0, 40), ...e.getBoundingClientRect().toJSON() as DOMRect }))
+    .filter((box) => box.width > 1 && box.height < 40).map((box) => `${box.name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
+  await page.goto("");
+  // Nothing can be dropped there, and the longer text would not fit.
+  await expect(page.getByRole("textbox")).toHaveAttribute("placeholder", "Paste a link");
+  expect(await small()).toEqual([]);
+  await add(page, "song.mp3");
+  await convert(page);
+  await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
+  expect(await small()).toEqual([]);
+  await context.close();
+});
+
 test("a conversion can be cancelled, repeated and deleted", async ({ page }) => {
   await page.goto("video-converter/");
   await add(page, "old.wmv");

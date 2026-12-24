@@ -216,7 +216,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
       if (clip.trim()) type(clip.trim(), true);
       else setSubmitError("The clipboard has no text.");
     } catch {
-      setSubmitError("The browser blocked clipboard access. Press Ctrl+V instead.");
+      setSubmitError(`The browser blocked clipboard access. ${matchMedia("(hover: hover)").matches ? "Press Ctrl+V" : "Hold a finger on the field"} instead.`);
     }
   };
 

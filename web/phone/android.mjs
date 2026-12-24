@@ -73,6 +73,7 @@ async function pick(file) {
   await touch(page.getByRole("button", { name: "Choose files" }));
   await wait(1200);
   const name = file.replace(/\.\w+$/, "");
+  let searched = false;
   for (let step = 0; step < 9; step++) {
     const seen = nodes().filter((n) => n.width > 0 && n.kind !== "android.webkit.WebView");
     const hit = seen.find((n) => (n.text === file || n.text === name || n.desc.includes(file) || LOOKS[file]?.test(n.desc)) && n.app !== "com.android.chrome");
@@ -82,6 +83,8 @@ async function pick(file) {
       await tapOn((n) => /^(Open|Select|Done|OK|Add( \(\d+\))?)$/i.test(n.text) && n.app !== "com.android.chrome", 1500);
       return;
     }
+    const search = !searched && seen.find((n) => n.app.includes("documentsui") && n.desc === "Search"); // the list itself only shows what is new
+    if (search) { searched = true; shell(`input tap ${search.x} ${search.y}`); await wait(900); shell(`input text ${name}`); await wait(1800); continue; }
     // "Photos & videos" also leads to all other files, when a page takes those too.
     const next = seen.find(named(/^(While using the app|Allow)$/i)) ?? seen.find(named(/^(Photos & videos|Media picker)$/i)) ?? seen.find(named(/^(Files|My Files|Browse.*|Audio|Music|Documents|Show roots)$/i));
     if (step > 1 || !LOOKS[file]) { console.log("   on screen:", [...new Set(seen.map((n) => n.text || n.desc).filter(Boolean))].join(" | ").slice(0, 300)); shot(`picker-${file}-${step}`); }
