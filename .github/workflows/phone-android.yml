@@ -1,0 +1,51 @@
+name: Website on Android
+
+# The published website in a phone's real browser. Reads only, publishes nothing.
+on:
+  push:
+    branches: [mobile]
+    paths: ["web/phone/*", ".github/workflows/phone-android.yml"]
+  workflow_dispatch:
+    inputs:
+      site: { description: "Address to test", default: "https://020zero.github.io/drop/" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Chrome on Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Tools and files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          (cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
+          bash web/phone/media.sh media
+      - name: Start an Android phone
+        run: bash web/phone/emulator.sh 36 google_apis
+      - name: Use the website
+        env: { SITE: "${{ inputs.site || 'https://020zero.github.io/drop/' }}", PART: "${{ matrix.part }}/3" }
+        run: |
+          bash web/phone/files.sh media
+          adb shell settings put system screen_off_timeout 1800000
+          node web/phone/android.mjs media results
+      - name: Logs
+        if: always()
+        run: adb logcat -d -s AndroidRuntime:E chromium:E ActivityManager:W | tail -60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "android-chrome-${{ matrix.part }}", path: "results/*.png", retention-days: 14 }
+
