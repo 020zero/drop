@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { PAGES } from "../lib/tools";
 import { file } from "./fixtures";
@@ -101,6 +101,29 @@ test("everything on a phone is large enough for a finger", async ({ browser }) =
   await convert(page);
   await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
   expect(await small()).toEqual([]);
+  await context.close();
+});
+
+test("Chrome on Android opens its newer picker, which leaves the camera alone and keeps names", async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36" });
+  const page = await context.newPage();
+  await page.addInitScript((song) => {
+    const seen: unknown[] = [];
+    Object.assign(window, { seen, showOpenFilePicker: async (options: unknown) => {
+      if (seen.push(options) === 1) throw new DOMException("The user aborted a request.", "AbortError");
+      return [{ getFile: async () => new File([Uint8Array.from(atob(song), (c) => c.charCodeAt(0))], "Voice 12.mp3", { type: "audio/mpeg" }) }];
+    } });
+  }, readFileSync(file("song.mp3")).toString("base64"));
+  let old = 0;
+  page.on("filechooser", () => { old += 1; });
+  await page.goto("");
+  await page.getByRole("button", { name: "Choose files" }).click(); // closed again without a choice
+  await page.getByRole("button", { name: "Choose files" }).click();
+  await expect(page.locator("form button[type=submit]")).toBeVisible({ timeout: 30_000 });
+  await convert(page);
+  await expect(page.getByRole("link", { name: /^Save / })).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual(Array(2).fill({ multiple: true, types: [{ accept: { "video/*": [".mkv", ".flac", ".opus"], "audio/*": [], "image/*": [] } }] }));
+  expect(old).toBe(0);
   await context.close();
 });
 

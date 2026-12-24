@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
+import { hasPicker, pickFiles } from "@/lib/pick";
 import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
@@ -220,6 +221,11 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     }
   };
 
+  const choose = () => {
+    if (!hasPicker()) { filePicker.current?.click(); return; }
+    void pickFiles(accept).then((files) => { if (!files) filePicker.current?.click(); else if (files.length) void upload(files); });
+  };
+
   // Paste and drop work anywhere on the page, not only inside the field.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -363,7 +369,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
             aria-label="Links to download, one per line" placeholder={dragging ? "Drop files to convert them" : WEB && mouse ? "Drop files or paste a link" : "Paste a link"} spellCheck={false} autoComplete="off" autoCapitalize="off"
             className="field-sizing-content min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-6 break-all outline-none placeholder:text-muted" />
           {WEB && !text && !media && (
-            <button type="button" onClick={() => { warmUp(); filePicker.current?.click(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
+            <button type="button" onClick={() => { warmUp(); choose(); }} className="h-10 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-night hover:bg-accent-hover active:bg-accent-hover max-sm:-my-0.5 max-sm:h-11">
               Choose files
             </button>
           )}
@@ -448,7 +454,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
         <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Links are fetched straight from their site.</p>
       ) : <p className="pt-4 text-center text-sm text-muted">
         Or{" "}
-        <button type="button" onClick={() => filePicker.current?.click()} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
+        <button type="button" onClick={choose} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
           choose files
         </button>{" "}
         from your computer to convert, compress or trim.
