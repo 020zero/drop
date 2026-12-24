@@ -10,11 +10,18 @@ https://files.pythonhosted.org/packages/source/b/brotli/brotli-1.2.1.tar.gz 02b2
 END
 rustup target add x86_64-linux-android aarch64-linux-android
 python -m pip install --quiet --disable-pip-version-check "cibuildwheel[uv]==4.4.0"
-export CIBW_BUILD="cp314-*" CIBW_ARCHS="x86_64 arm64_v8a" CIBW_TEST_SKIP="*" CIBW_BUILD_FRONTEND="build[uv]" ANDROID_API_LEVEL=29
+export CIBW_BUILD="cp314-*" CIBW_TEST_SKIP="*" CIBW_BUILD_FRONTEND="build[uv]" ANDROID_API_LEVEL=29
 mkdir -p "$OUT"
+failed=
 while read -r url sum; do
-  curl -fsSL --retry 3 -o "$WORK/$(basename "$url")" "$url"
-  echo "$sum  $WORK/$(basename "$url")" | sha256sum --check --quiet
-  python -m cibuildwheel --platform android --output-dir "$OUT" "$WORK/$(basename "$url")"
+  file=$WORK/$(basename "$url")
+  curl -fsSL --retry 3 -o "$file" "$url"
+  echo "$sum  $file" | sha256sum --check --quiet
+  for kind in x86_64:x86_64 arm64_v8a:aarch64; do
+    # The Rust builder does not notice the target that is set for Cargo, so it is told directly.
+    CIBW_ARCHS=${kind%:*} MATURIN_PEP517_ARGS="--target ${kind#*:}-linux-android" \
+      python -m cibuildwheel --platform android --output-dir "$OUT" "$file" </dev/null || failed+=" $(basename "$file"):${kind%:*}"
+  done
 done <"$WORK/list"
 ls -l "$OUT"
+[ -z "$failed" ] || { echo "NOT BUILT:$failed"; exit 1; }
