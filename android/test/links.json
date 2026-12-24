@@ -1,9 +1,10 @@
 [
   { "name": "Instagram reel MP4", "link": "https://www.instagram.com/reel/Chunk8-jurw" },
+  { "name": "Instagram reel MP3", "link": "https://www.instagram.com/reel/CDUMkliABpa", "mode": "Audio", "format": "MP3" },
   { "name": "Instagram carousel", "link": "https://www.instagram.com/p/BQ0eAlwhDrw" },
   { "name": "Instagram photo", "link": "https://www.instagram.com/p/Dg-5U5olx-D" },
   { "name": "Facebook reel MP4", "link": "https://www.facebook.com/reel/1195289147628387" },
-  { "name": "Facebook reel MP3", "link": "https://www.facebook.com/reel/1195289147628387", "mode": "Audio", "format": "MP3" },
+  { "name": "Facebook video MP3", "link": "https://www.facebook.com/cnn/videos/10155529876156509", "mode": "Audio", "format": "MP3" },
   { "name": "Pinterest video", "link": "https://www.pinterest.com/pin/664281013778109217" },
   { "name": "Pinterest photo", "link": "https://www.pinterest.com/pin/142567144442228366" },
   { "name": "TikTok video", "link": "https://www.tiktok.com/@scout2015/video/6718335390845095173" },

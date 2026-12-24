@@ -36,6 +36,19 @@ def timed(name, ask, code):
     return said
 
 
+
+def took(*command) -> float:
+    """Seconds that a new process needs, at best of three."""
+    times = []
+    for _ in range(3):
+        start = time.monotonic()
+        subprocess.run(command, check=True, capture_output=True)
+        times.append(time.monotonic() - start)
+    return min(times)
+
+
+print(f"starting Python {took(sys.executable, '-I', '-c', 'pass'):.2f} s, with yt-dlp {took(sys.executable, '-I', '-c', 'import yt_dlp; yt_dlp.YoutubeDL(dict(quiet=True))'):.2f} s, "
+      f"FFmpeg {took(str(Path(qjs).with_name('libdrop_ffmpeg.so')), '-version'):.2f} s", flush=True)
 first = QuickJSJCP._construct_stdin(parts, Path(player).read_text(encoding="utf-8"), False, wanted)
 web = timed("web engine, first time", lambda code: _ask(address, code), first)
 slow = timed("QuickJS, first time", quick, first)
