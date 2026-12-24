@@ -6,11 +6,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-C5FA75?labelColor=17191C" alt="License: GPL-3.0-or-later"></a>
 </p>
 
-DROP is a media downloader and converter that runs on your own Windows computer. Paste a link, see what is in it, choose video, audio or image, and keep the file. It also converts files you already have.
+DROP is a free, open-source media converter and downloader. It turns video into MP3, compresses and trims video, converts audio and images, and saves media from links. No ads, no account, no tracking and no upload to a cloud service.
 
-No account, no ads, no tracking and no cloud service.
+There are two ways to use it:
 
-**Only want to convert a file?** Use <https://020zero.github.io/drop/>. It converts, compresses and trims in your browser, without installing or uploading anything. It also saves media from Bluesky, Mastodon, PeerTube, the Internet Archive and Wikimedia Commons. Links to other sites need the version for your computer.
+| | [**In your browser**](https://020zero.github.io/drop/) | [**On your Windows computer**](#install) |
+| --- | --- | --- |
+| Install | Nothing. It also works offline after the first visit. | Unpack a ZIP and start it |
+| Your files | Converted on your device and never uploaded | Converted on your computer |
+| Links | Bluesky, Mastodon, PeerTube, Internet Archive, Wikimedia Commons and direct links | Those and [many more sites](#sites), such as YouTube, Instagram and Facebook |
+| Works on | Any computer with a current browser. It is made for phones too, but so far only tested on [simulated ones](docs/WEBSITE.md#what-works-where). | Windows 10 and 11, or Linux with Docker |
+
+**Go straight to a task:** [Video to MP3](https://020zero.github.io/drop/video-to-mp3/) · [Extract audio](https://020zero.github.io/drop/extract-audio/) · [Audio converter](https://020zero.github.io/drop/audio-converter/) · [MP3 cutter](https://020zero.github.io/drop/audio-trimmer/) · [Video converter](https://020zero.github.io/drop/video-converter/) · [MOV to MP4](https://020zero.github.io/drop/mov-to-mp4/) · [Video compressor](https://020zero.github.io/drop/video-compressor/) · [Compress to a size](https://020zero.github.io/drop/compress-video-to-size/) · [Video trimmer](https://020zero.github.io/drop/video-trimmer/) · [Video to image](https://020zero.github.io/drop/video-to-image/) · [Image converter](https://020zero.github.io/drop/image-converter/) · [WEBP to JPG](https://020zero.github.io/drop/webp-to-jpg/) · [PNG to JPG](https://020zero.github.io/drop/png-to-jpg/) · [JPG to PNG](https://020zero.github.io/drop/jpg-to-png/)
 
 > [!IMPORTANT]
 > Only download media that you own or have permission to use. DROP does not bypass DRM, logins, paywalls, regional limits or bot checks. See [Responsible use](#responsible-use).
@@ -30,6 +37,8 @@ No account, no ads, no tracking and no cloud service.
 [Install](#install) · [Features](#features) · [Formats](#formats) · [Sites](#sites) · [Troubleshooting](#troubleshooting) · [Security and privacy](#security-and-privacy) · [Responsible use](#responsible-use) · [How it works](#how-it-works) · [Contributing](#contributing) · [License](#license)
 
 ## Install
+
+This is about the version for your computer. [The website](https://020zero.github.io/drop/) needs no installation.
 
 DROP needs 64-bit Windows 10 or 11. It was tested on Windows 11.
 

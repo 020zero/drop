@@ -66,7 +66,17 @@ One computer with 12 cores, Chrome, December 2026. Other devices will differ, an
 | 60 s of 1080p to MP3 | 0.9 s | 160 MB |
 | 4 s of WMV to MP4, with FFmpeg | 2.0 s | 319 MB |
 
-Memory that the browser uses outside the page, for example on the video chip, is not included. The first visit transfers about 200 KB before the page is ready. On a simulated slow 4G phone the main content appeared after 1.1 seconds. The offline copy, 3.9 MB before compression, follows in the background.
+Memory that the browser uses outside the page, for example on the video chip, is not included. The first visit transfers about 200 KB before the page is ready. On a simulated slow 4G phone the main content appeared after 1.1 seconds. The offline copy follows once the page is ready.
+
+### The offline copy
+
+Every new visitor receives it, so its size decides how many visits fit into GitHub's traffic. It holds all pages and everything that converts common files, about 950 KB as sent. Three things are left out:
+
+- **FFmpeg.** It is kept once a file needed it.
+- **The AAC encoder.** Many browsers have one built in. `components/offline.tsx` asks, and adds DROP's where there is none, such as in Firefox.
+- **Letters of other alphabets** in DROP's fonts. The system has fonts for them.
+
+With a data saver on, the copy waits until a file or a link is used.
 
 Links were read in 0.8 to 2.9 seconds, from pasting to the preview, over a home connection: 0.8 s for Mastodon and Commons, 1.4 s for a direct link, 1.9 s for PeerTube and the Internet Archive, and 2.9 s for Bluesky, where three servers have to be asked.
 
@@ -117,11 +127,38 @@ cd web; npm run test:site
 
 GitHub allows sites of up to 1 GB and about 100 GB of traffic a month. This one is 35 MB. Security headers cannot be set on GitHub Pages, so the content security policy is part of each page. It lets the page talk only to its own address. Other sites are contacted by the worker alone, a separate script that has no access to the page and only accepts the checks above. Protection against being shown inside another site's frame needs a header and is missing.
 
-`robots.txt` only counts at the top of a host, so search engines do not find the one under `/drop/`. The owner has to submit `https://020zero.github.io/drop/sitemap.xml` in Google Search Console once.
 
 ## Search pages
 
 There is a page for each task that the browser can really do, and one for each open platform it can really read. `/media-downloader/` says what works here and what needs the desktop version. There are no pages such as "YouTube downloader", because the website cannot do that. All of them are the same tool with one field.
+
+They are described in `web/lib/tools.ts`:
+
+| List | Pages | Linked from |
+| --- | --- | --- |
+| `TOOLS` | One for each kind of task | The row of tools on every page |
+| `TASKS` | Narrower tasks that start with other settings, such as MOV to MP4 | An answer on the page they belong to |
+| `SOURCES` | Open platforms | `/media-downloader/` |
+
+**A new page needs a reason.** It has to start the tool in a way that no other page does, and answer questions that only come up there. Try the conversion with real files before writing about it. Pages that only repeat another one with different words are not accepted, because they help nobody.
+
+`web/lib/seo.tsx` writes the title, description, address and preview of each page, and tells search engines in [structured data](https://schema.org) what it is: the project, the website, the tool and the way to it. It only repeats what a reader finds too. There are no ratings, because nobody has given any. A test reads every page without running its scripts, and fails if a title is used twice, a link leads nowhere, or a page is missing from the sitemap or cannot be reached.
+
+### What an address in a folder cannot do
+
+Google sets [the name](https://developers.google.com/search/docs/appearance/site-names) and [the icon](https://developers.google.com/search/docs/appearance/favicon-in-search) of a result once per host, and [`robots.txt`](https://developers.google.com/crawling/docs/robots-txt/create-robots-txt) only counts at the top of one. The website lives in a folder of `020zero.github.io`, so results show that host instead of "DROP", and the `robots.txt` under `/drop/` has no effect. Nothing blocks search engines, because the host has no other rules. A host of its own would solve all three. For such a move, `DROP_SITE_BASE` sets the folder, and `SITE` in `site/build.mjs` and `lib/tools.ts` the host.
+
+### Google Search Console
+
+Search engines find the pages on their own, but only its owner can see how a website does in Google and report the sitemap there.
+
+1. Open [Search Console](https://search.google.com/search-console), choose **URL prefix**, and enter `https://020zero.github.io/drop/` with the slash at the end. The other kind, Domain, needs access to the DNS of `github.io`.
+2. Choose **HTML tag** and copy the code inside `content="…"`. It is not secret, since every visitor can read it.
+3. Put it into `VERIFICATION` in `web/lib/seo.tsx`, publish the website, and press **Verify**. The code has to stay there.
+4. Under **Sitemaps**, enter `sitemap.xml`.
+5. Enter a page's address at the top to see whether Google knows it, and **Request indexing** for the most important ones.
+
+Being in the sitemap does not mean being in Google. The page report says which ones are, and that can take weeks. [Bing Webmaster Tools](https://www.bing.com/webmasters) can take everything over from there.
 
 ## Privacy
 

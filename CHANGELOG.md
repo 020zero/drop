@@ -2,6 +2,21 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Website: pages that start with the right settings for extracting audio without loss, MOV to MP4, compressing a video to a size in MB, WEBP to JPG, PNG to JPG and JPG to PNG.
+
+### Changed
+
+- Website: the copy for use without internet is a third smaller and is stored after the page is ready. With a data saver on, it is only stored once you use DROP.
+- Website: lines no longer move when the fonts arrive.
+
+### Fixed
+
+- A target size is a limit now. A video that is already smaller is saved without compressing it, and a short cut gets no more data than it had. Before, both could come out larger than the original.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
@@ -29,5 +44,6 @@ First public release.
 - A public mode in which every browser has its own queue, and scripts for a temporary link through Cloudflare.
 - A portable version for Windows that brings its own Python.
 
+[Unreleased]: https://github.com/020zero/drop/compare/v1.1.0...main
 [1.1.0]: https://github.com/020zero/drop/releases/tag/v1.1.0
 [1.0.0]: https://github.com/020zero/drop/releases/tag/v1.0.0
