@@ -5,7 +5,7 @@ import { audioArgs, bridgeArgs, gifArgs, missing, videoArgs, withFfmpeg } from "
 import { find, SHORT, type Found, type Item } from "./links";
 import { download, Failed, get, headOf, sniff, whole } from "./net";
 import { gifTiming, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
-import { factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
+import { belowTarget, factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
 import { zip } from "./zip";
 
 /*
@@ -254,6 +254,7 @@ async function make(asked: Extract<Ask, { type: "make" }>): Promise<Made> {
   report({ phase: "finishing", percent: null });
   if (options.mode === "video" && options.compression && options.compression !== "off" && options.compression !== "target" && result.blob.size >= file.size)
     warnings.push("This file was already small, so compressing did not make it smaller. Keep the original.");
+  if (options.mode === "video" && belowTarget(facts, options)) warnings.push(`This file was already below ${options.target_mb} MB, so it was not compressed.`);
   const name = `${base}.${result.ext}`;
   const files: Made["files"] = [{ name: name.toLowerCase() === file.name.toLowerCase() ? `${base} - converted.${result.ext}` : name, blob: result.blob, kind: "media" }];
   if (options.thumbnail) {

@@ -208,6 +208,16 @@ def target_bitrates(target_mb: float, length: float | None, has_audio: bool) -> 
     return video, audio
 
 
+def below_target(video: Source, audio: Source | None, options: dict) -> bool:
+    """A target size is a limit. A file that is already below it can move over as it is, instead of growing towards it."""
+    container = options["container"]
+    if options.get("compression") != "target" or trim_window(options, video.duration) != (None, None):
+        return False
+    size = video.size + (audio.size if audio and audio is not video else 0)
+    return (size <= options["target_mb"] * 1024 * 1024 and video.vcodec in CONTAINER_VIDEO[container]
+            and options.get("video_codec") in (None, video.vcodec) and (audio.acodec if audio else None) in {None, *CONTAINER_AUDIO[container]})
+
+
 def _encoder(codec: str, level: str) -> list[str]:
     crf = _CRF[codec].get(level, _CRF[codec]["balanced"])
     if codec == "h264":
@@ -238,7 +248,6 @@ def plan_video(video: Source, audio: Source | None, options: dict, *, inputs: li
                meta: dict | None, scale_to: int | None = None) -> Plan:
     """Copy streams when the container allows it, and re-encode only when something requires it."""
     container = options["container"]
-    compression = options.get("compression") or "off"
     wanted = options.get("video_codec")
     start, length = trim_window(options, video.duration)
     trimming = start is not None or length is not None
@@ -246,6 +255,7 @@ def plan_video(video: Source, audio: Source | None, options: dict, *, inputs: li
 
     short = min(video.width or 0, video.height or 0)
     scaling = bool(scale_to and short and short > scale_to)
+    compression = "off" if not scaling and below_target(video, audio, options) else options.get("compression") or "off"
     copy_video = (
         video.vcodec in CONTAINER_VIDEO[container] and wanted in (None, video.vcodec)
         and compression == "off" and not precise and not scaling
@@ -320,6 +330,9 @@ def plan_video(video: Source, audio: Source | None, options: dict, *, inputs: li
             raise DropError("bad_options", "Target size is not available with AV1. Choose H.264, H.265 or VP9.")
         out_length = length or ((video.duration or 0) - (start or 0)) or None
         video_kbps, budget_audio = target_bitrates(options["target_mb"], out_length, bool(acodec))
+        if video.duration:  # more than the source has would only add size, though an older codec may need twice as much
+            older = 2 if codec == "h264" and video.vcodec not in ("h264", "vp8") else 1.1
+            video_kbps = min(video_kbps, max(100, int(video.size * 8 / 1000 / video.duration * older)))
         first = [*head, "-map", "0:V:0", *vf, *_bitrate_encoder(codec, video_kbps, 1, "passlog"), "-an", "-sn", "-f", "null"]
         second = [*head, *maps, *vf, *_bitrate_encoder(codec, video_kbps, 2, "passlog"), *tag,
                   *audio_args(min(budget_audio, audio_kbps or budget_audio)), *tail]

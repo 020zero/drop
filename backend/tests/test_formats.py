@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 from app import formats, media
@@ -81,6 +83,16 @@ def test_target_size_budget():
     assert (video_kbps + audio_kbps) * 60 / 8000 <= 10
     with pytest.raises(DropError):
         media.target_bitrates(1, 3600, True)
+
+
+def test_target_size_is_a_limit():
+    """A file below the target stays as it is. A cut one gets no more data than it had."""
+    small = dataclasses.replace(H264, size=9_000_000)
+    assert plan({"compression": "target", "target_mb": 25}, small).copies_all
+    assert plan({"compression": "target", "target_mb": 5}, small).reencodes_video
+    cut = plan({"compression": "target", "target_mb": 25, "trim_start": 5.0}, small)
+    rate = int(cut.passes[1][cut.passes[1].index("-b:v") + 1].rstrip("k"))
+    assert rate <= small.size * 8 / 1000 / small.duration * 1.1
 
 
 def test_trim_past_the_end():
