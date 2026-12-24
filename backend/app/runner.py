@@ -19,6 +19,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
+from . import updates
 from .config import Settings
 from .errors import DropError
 
@@ -110,7 +111,7 @@ def _posix_limits(max_file: int):
     return apply
 
 
-def _environment(settings: Settings, work: Path, proxy: str) -> dict[str, str]:
+def worker_environment(settings: Settings, work: Path, proxy: str) -> dict[str, str]:
     keep = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "NUMBER_OF_PROCESSORS",
             "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL",
             "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_ART_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT", "LD_LIBRARY_PATH", "DROP_PYTHON_HOME")
@@ -123,6 +124,8 @@ def _environment(settings: Settings, work: Path, proxy: str) -> dict[str, str]:
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env[name] = proxy
     env["YTDLP_NO_PLUGINS"] = "1"
+    if settings.updates and (newer := updates.newest(Path(settings.updates))):
+        env["DROP_YTDLP"] = str(newer)
     return env
 
 
@@ -157,7 +160,7 @@ def run_worker(settings: Settings, spec: dict[str, Any], on_event: Callable[[dic
 
     process = subprocess.Popen(
         [sys.executable, "-I", "-X", "utf8", str(WORKER)], cwd=work,
-        env=_environment(settings, work, spec["proxy"]),
+        env=worker_environment(settings, work, spec["proxy"]),
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", **flags,
     )

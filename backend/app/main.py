@@ -27,12 +27,13 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import platforms
+from . import platforms, updates
 from .config import MB, Settings
 from .errors import DropError
 from .jobs import Manager
 from .limits import RateLimited, RateLimiter
 from .models import JobsRequest, ProbeRequest
+from .runner import worker_environment
 from .security import validate_url
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -89,6 +90,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         manager.start()
         app.state.versions = {"yt_dlp": version("yt-dlp"), "ffmpeg": _tool_version(settings.ffmpeg), "node": _tool_version(settings.node)}
+        if settings.updates:
+            folder = Path(settings.updates)
+            if newer := updates.newest(folder):
+                app.state.versions["yt_dlp"] = newer.name
+            updates.keep_current(folder, manager.proxy.url, worker_environment(settings, settings.tmp_dir, manager.proxy.url), lambda now: app.state.versions.update(yt_dlp=now))
         yield
         await run_in_threadpool(manager.stop)
 

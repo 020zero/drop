@@ -45,6 +45,9 @@ export async function tap(pattern, within = 15_000) {
   return null;
 }
 
+// When the app ends, the line to its page ends too, and the tool for that treats it as a breakdown.
+process.on("uncaughtException", (problem) => { if (!["EPIPE", "ECONNRESET"].includes(problem.code)) { console.error(problem); process.exit(1); } });
+
 const [device] = await android.devices();
 if (!device) throw new Error("no phone connected");
 device.setDefaultTimeout(60_000);

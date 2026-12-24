@@ -60,7 +60,7 @@ object Engine {
         built.environment().putAll(mapOf(
             "DROP_PYTHON_HOME" to home.path, "LD_LIBRARY_PATH" to programs, "HOME" to app.filesDir.path, "TMPDIR" to app.cacheDir.path,
             "DROP_BIND" to "127.0.0.1", "DROP_PORT" to "0", "DROP_ACCESS_KEY" to key,
-            "DROP_DATA_DIR" to File(app.noBackupFilesDir, "data").path, "DROP_WEB_DIR" to "$home/drop/web",
+            "DROP_DATA_DIR" to File(app.noBackupFilesDir, "data").path, "DROP_WEB_DIR" to "$home/drop/web", "DROP_UPDATES" to File(app.noBackupFilesDir, "updates").path,
             "DROP_RETENTION_HOURS" to "1", "DROP_UPLOAD_RETENTION_HOURS" to "1", // what is in Downloads already does not need a second place for long
             "DROP_FFMPEG" to "$programs/libdrop_ffmpeg.so", "DROP_FFPROBE" to "$programs/libdrop_ffprobe.so", "DROP_QUICKJS" to "$programs/libdrop_qjs.so", "DROP_SCRIPTS" to Scripts.address,
         ))

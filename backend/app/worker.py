@@ -8,6 +8,7 @@ other than the egress proxy given in its spec.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -20,6 +21,8 @@ from urllib.parse import unquote, urlsplit
 
 if __package__ in (None, ""):  # started as a script with python -I
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if "DROP_YTDLP" in os.environ:  # a newer one than DROP came with
+    sys.path.insert(0, os.environ["DROP_YTDLP"])
 
 from app import formats, media, picture_tags, posts, scripts  # noqa: E402
 from app.errors import DropError, explain  # noqa: E402

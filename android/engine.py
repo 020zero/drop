@@ -7,6 +7,7 @@ Run it with the same Python version as the one that is packed, because the files
 
 import compileall
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -62,6 +63,20 @@ def bundled(standard: Path, packages: Path) -> None:
         print(f"{len(bundle.namelist())} files in one, kept as files: {', '.join(kept)}")
 
 
+def own_fonts(page: Path) -> None:
+    """Takes out the stand-ins for fonts that have not arrived yet. In the app they are on the phone already.
+
+    A page that asks for a font of the phone makes the web engine hold on to Google's font service, and Android then
+    ends DROP together with that service, for example when it is updated.
+    """
+    removed = 0
+    for file in page.rglob("*.css"):
+        text, count = re.subn(r"@font-face\s*{[^{}]*\blocal\([^{}]*}", "", file.read_text(encoding="utf-8"))
+        file.write_text(text, encoding="utf-8", newline="")
+        removed += count
+    assert removed and not any("local(" in file.read_text(encoding="utf-8") for file in page.rglob("*.css")), "the styles look different"
+
+
 def main() -> None:
     abi, native, wheels, python, page, out = sys.argv[1], *map(Path, sys.argv[2:7])
     assert sys.version.startswith(SHORT + "."), f"needs Python {SHORT}"
@@ -102,6 +117,7 @@ def main() -> None:
         shutil.copy2(ROOT / "LICENSE", drop)
         compileall.compile_dir(drop, quiet=1, invalidation_mode=None)
         shutil.copytree(page, drop / "web")
+        own_fonts(drop / "web")
 
         files = sorted(f for f in stage.rglob("*") if f.is_file())
         with zipfile.ZipFile(assets / "engine.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:

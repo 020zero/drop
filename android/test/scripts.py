@@ -1,8 +1,9 @@
-"""Runs on the phone, with the app's own Python: YouTube's current script in the web engine and in QuickJS.
+"""Runs on the phone, with the app's own Python: YouTube's current script in the web engine and in QuickJS, and a real update of yt-dlp.
 
 scripts.py <address of the web engine> <YouTube's script> <qjs> <home of the engine>
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -57,4 +58,14 @@ web2 = timed("web engine, prepared", lambda code: _ask(address, code), again)
 slow2 = timed("QuickJS, prepared", quick, again)
 same = web["responses"] == slow["responses"] == web2["responses"] == slow2["responses"] and all(r["type"] == "result" for r in web["responses"])
 print("the answers are the same" if same else "NO: the answers differ")
+
+# As if DROP had come with an old yt-dlp. Everything else is the real thing, from PyPI to the first start.
+from app import updates  # noqa: E402
+from app.egress import EgressProxy  # noqa: E402
+
+line, folder = EgressProxy(), Path(player).parent / "updates-test"
+line.start()
+updates.version = lambda name: "2020.1.1"
+start = time.monotonic()
+print(f"update: yt-dlp {updates.update(folder, updates._fetch(line.url), dict(os.environ))} in {time.monotonic() - start:.1f} s, {updates.newest(folder)}")
 sys.exit(not same)

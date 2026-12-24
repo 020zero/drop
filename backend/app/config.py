@@ -122,6 +122,8 @@ class Settings:
     quickjs: str | None = field(default_factory=lambda: os.environ.get("DROP_QUICKJS") or None)
     # Also the Android app: where its web engine takes scripts. See scripts.py.
     scripts: str | None = field(default_factory=lambda: os.environ.get("DROP_SCRIPTS") or None)
+    # And where the app keeps a newer yt-dlp. See updates.py.
+    updates: str | None = field(default_factory=lambda: os.environ.get("DROP_UPDATES") or None)
 
     @property
     def tmp_dir(self) -> Path:

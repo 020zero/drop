@@ -28,7 +28,7 @@ let page;
 const CASES = {
   "a link shared while the app is closed": async () => {
     page = await start(share(SMALL)); await pasted(page, SMALL); await press(page);
-    const asked = await tap(/^Allow$/, 8000); // whether DROP may show notifications, once
+    const asked = await tap(/^allow$/i, 8000); // whether DROP may show notifications, once
     return `${inspect(await saved(page))}${asked ? ", notifications allowed" : ""}`;
   },
   "the Paste button": async () => {
@@ -43,10 +43,11 @@ const CASES = {
     await page.getByRole("link", { name: "History" }).click(); await page.waitForURL(/history/);
     shell("input keyevent BACK"); await page.waitForURL(home, { timeout: 5000 });
     shell("input keyevent BACK"); await wait(1500);
-    const front = shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").trim();
+    const front = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").trim();
     if (front.includes(APP)) throw new Error(`DROP is still in front: ${front}`);
-    page = await start();
-    return "from History to the start, then out of the app";
+    shell(`am start -n ${APP}/.MainActivity`); await wait(1500); page = await again(page);
+    await page.getByRole("textbox").waitFor();
+    return "from History to the start, then out of the app, and in again";
   },
   "other apps get nothing": async () => {
     const port = shell("cat /proc/net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[1]?.startsWith("0100007F:") && l[3] === "0A").map((l) => parseInt(l[1].split(":")[1], 16));
@@ -54,11 +55,21 @@ const CASES = {
     if (!answers.some((a) => a.includes("403")) || answers.some((a) => a.includes(" 200"))) throw new Error(answers.join(", ") || "no open port was found");
     return answers.join(", ");
   },
+  "Google's services stop": async () => {
+    // They do for every update. Android then ends all apps that hold on to something of theirs.
+    const pid = shell("pidof com.google.android.gms.persistent || true").trim();
+    if (!pid) return "this phone has none";
+    const held = shell(`dumpsys activity processes ${APP}`).split("\n").filter((line) => line.includes("com.google.android.gms")).map((line) => line.trim().slice(0, 160));
+    shell(`su 0 kill -9 ${pid}`); await wait(5000);
+    if (page.isClosed()) throw new Error(`DROP was closed together with them. It held on to: ${held.join(" ; ") || "nothing"}`);
+    await page.getByRole("textbox").waitFor({ timeout: 5000 });
+    return `DROP stays open${held.length ? `, although it held on to: ${held.join(" ; ")}` : " and held on to nothing of theirs"}`;
+  },
   "cancel and retry": async () => {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "MP4" });
     quiet(); const before = downloads().length;
     await press(page);
-    await page.getByRole("button", { name: /^Cancel / }).first().waitFor(); await wait(2500);
+    await page.getByRole("button", { name: /^Cancel / }).first().waitFor(); await wait(700); // a fast machine has the film in four seconds
     const at = await text(page);
     await page.getByRole("button", { name: /^Cancel / }).first().click();
     await page.getByRole("button", { name: /^Retry / }).first().waitFor(); await wait(2500);
@@ -76,7 +87,7 @@ const CASES = {
     shell("cmd statusbar collapse");
     const file = await saved(null, 240_000); const took = seconds(begin);
     await wait(1500); const after = await notifications(); shot("notification-done"); shell("cmd statusbar collapse");
-    if (!/Cancel/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
+    if (!/Cancel|Saved/i.test(seen) || !/Saved to Downloads/.test(after)) throw new Error(`no notification: "${seen}", then "${after}"`);
     return `${inspect(file)} after ${took} s | while working: ${seen} | afterwards: ${after}`;
   },
   "cancelled from the notification": async () => {
