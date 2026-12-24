@@ -4,7 +4,7 @@ name: Android prototype
 on:
   push:
     branches: [android-prototype]
-    paths-ignore: ["web/phone/**", ".github/workflows/phones.yml"]
+    paths-ignore: ["web/phone/**", ".github/workflows/phone-*.yml", ".github/workflows/phones.yml"]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
           restore-keys: native-${{ matrix.abi }}-
       - name: Tools
         run: |
-          sudo apt-get install -y --no-install-recommends nasm ninja-build meson >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nasm ninja-build meson >/dev/null
           echo "$ANDROID_NDK_LATEST_HOME"; ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/licenses"; gradle --version | grep Gradle; meson --version; nasm --version
       - name: Build
         run: bash android/native/build.sh ${{ matrix.abi }} work out
@@ -89,7 +89,7 @@ jobs:
         with: { name: wheels, path: wheels }
       - name: Interface
         working-directory: web
-        env: { NEXT_TELEMETRY_DISABLED: "1" }
+        env: { NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_DROP_APP: "1" }
         run: npm ci --no-audit --no-fund && npm run build
       - name: Engine
         env: { ABI: "${{ matrix.abi }}" }
@@ -129,10 +129,10 @@ jobs:
         with: { name: apk-x86_64, path: apk }
       - name: Tools
         run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
           cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
       - name: Start an Android phone
-        run: bash android/test/emulator.sh 34 google_apis
+        run: bash web/phone/emulator.sh 34 google_apis
       - name: Install and use the app
         run: |
           adb install apk/*.apk

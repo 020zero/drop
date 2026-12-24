@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { APP } from "@/lib/app";
 import { WEB } from "@/lib/hosted";
 import { useStatus } from "@/lib/queue";
 
@@ -47,7 +48,7 @@ export function Nav() {
       </nav>
       {!online && (
         <p role="alert" className="border-t border-line bg-surface px-4 py-3 text-center text-sm text-error">
-          Lost contact with DROP. Start it again with start.bat and this page will reconnect.
+          Lost contact with DROP. {APP ? "Close the app and open it again." : "Start it again with start.bat and this page will reconnect."}
         </p>
       )}
     </header>

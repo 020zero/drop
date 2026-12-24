@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { APP, native } from "@/lib/app";
 import { engine } from "@/lib/engine";
 import { saveUrl } from "./save";
 import type { Health, Job, JobItem, JobOptions } from "./types";
@@ -87,7 +88,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
 
   const merge = useCallback((updates: Job[], removed: string[] = []) => {
     for (const job of updates) {
-      if (job.status === "done" && mine.current.delete(job.id) && autoSaveRef.current) {
+      if (job.status === "done" && mine.current.delete(job.id) && autoSaveRef.current && !APP) {
         // Browsers block a burst of downloads, so a post with several files arrives as one ZIP.
         if (job.files.filter((file) => file.kind === "media").length > 1) saveUrl(engine.archiveUrl(job.id), engine.archiveName(job.id));
         else job.files.forEach((file, i) => setTimeout(() => saveUrl(engine.fileUrl(job.id, file.position), file.name), i * 400));
@@ -222,6 +223,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
         try {
           const { jobs: created } = await engine.createJobs(items, options);
           created.forEach((job) => { mine.current.add(job.id); recent.current.add(job.id); });
+          native()?.started(created.map((job) => job.id).join(), autoSaveRef.current);
           const real = created.map((job, i): Job => ({ ...job, key: ids[i] }));
           setJobs((current) => [...current.filter((job) => !ids.includes(job.id)), ...real].sort((a, b) => a.created_at - b.created_at));
           wake.current();
@@ -243,6 +245,7 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
         setDrops((n) => n + 1);
         try {
           await assume(id, { status: "queued", progress: null, error_message: null, finished_at: null }, engine.retry);
+          native()?.started(id, autoSaveRef.current);
         } catch (error) {
           mine.current.delete(id);
           throw error;

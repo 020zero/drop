@@ -1,0 +1,117 @@
+package io.github.zero020.drop
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import android.widget.Toast
+import org.json.JSONObject
+import kotlin.concurrent.thread
+
+/** Keeps DROP going while it downloads and converts, shows how far it is, and puts what is done into the Downloads folder. */
+class DownloadService : Service() {
+    private var watching = false
+    private var newest = 0
+    private val notes by lazy { getSystemService(NotificationManager::class.java) }
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
+        newest = id
+        notes.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+        startForeground(1, progress("Starting", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (intent?.action == CANCEL) thread { cancelAll() }
+        if (!watching) { watching = true; thread(name = "downloads") { watch() } }
+        return START_NOT_STICKY
+    }
+
+    /** Android allows this kind of work for six hours a day. */
+    override fun onTimeout(id: Int, type: Int) = stopSelf()
+
+    private fun watch() {
+        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drop:downloads")
+        val kept = prefs(this)
+        var quiet = 0
+        while (true) {
+            awake.acquire(60_000)
+            var active = 0
+            var percent = 0.0
+            var title = ""
+            val jobs = runCatching { Engine.json("/api/jobs").getJSONArray("jobs") }.getOrNull()
+            for (i in 0 until (jobs?.length() ?: 0)) {
+                val job = jobs!!.getJSONObject(i)
+                val id = job.getString("id")
+                when (job.getString("status")) {
+                    "queued", "running" -> { active++; title = job.optString("title"); percent += job.optJSONObject("progress")?.optDouble("percent", 0.0) ?: 0.0 }
+                    "done" -> if (kept.getStringSet(WAITING, emptySet())!!.contains(id)) { save(job); forget(this, id) }
+                    else -> forget(this, id)
+                }
+            }
+            if (active > 0) {
+                quiet = 0
+                notes.notify(1, progress(if (active > 1) "$active downloads" else title, percent / active))
+            } else if (++quiet > 2 && stopSelfResult(newest)) break
+            SystemClock.sleep(700)
+        }
+        if (awake.isHeld) awake.release()
+        watching = false
+    }
+
+    private fun save(job: JSONObject) {
+        val files = job.getJSONArray("files")
+        val saved = (0 until files.length()).mapNotNull { i ->
+            val file = files.getJSONObject(i)
+            val name = file.getString("name")
+            runCatching { name to Downloads.save(this, "/api/jobs/${job.getString("id")}/files/${file.getInt("position")}", name) }
+                .onSuccess { Log.i("drop", "saved $name to ${it.second}") }.onFailure { Log.e("drop", "save", it) }.getOrNull()
+        }
+        if (saved.isEmpty()) return tell("DROP could not save ${job.optString("title")}", "Is there enough free space?", null)
+        tell(if (saved.size > 1) "${saved.size} files saved to Downloads" else "Saved to Downloads", if (saved.size > 1) job.optString("title") else saved[0].first, saved[0].second)
+    }
+
+    /** In DROP itself a short word is enough, elsewhere a notification. */
+    private fun tell(what: String, about: String, open: Uri?) {
+        if (MainActivity.visible) { Handler(Looper.getMainLooper()).post { Toast.makeText(this, what, Toast.LENGTH_SHORT).show() }; return }
+        val show = if (open == null) back() else PendingIntent.getActivity(this, about.hashCode(), Intent(Intent.ACTION_VIEW).setDataAndType(open, contentResolver.getType(open)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE)
+        notes.notify(about.hashCode(), Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_note).setContentTitle(what).setContentText(about).setContentIntent(show).setAutoCancel(true).build())
+    }
+
+    private fun back() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun progress(title: String, percent: Double?): Notification =
+        Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_note).setContentTitle(title).setContentIntent(back()).setOngoing(true).setOnlyAlertOnce(true).setProgress(100, percent?.toInt() ?: 0, percent == null)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(Notification.Action.Builder(null, "Cancel", PendingIntent.getForegroundService(this, 1, Intent(this, DownloadService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)).build()).build()
+
+    private fun cancelAll() {
+        val jobs = runCatching { Engine.json("/api/jobs").getJSONArray("jobs") }.getOrNull() ?: return
+        for (i in 0 until jobs.length()) jobs.getJSONObject(i).let { if (it.getString("status") in setOf("queued", "running")) runCatching { Engine.json("/api/jobs/${it.getString("id")}/cancel", "POST") } }
+    }
+
+    companion object {
+        private const val CHANNEL = "downloads"
+        private const val CANCEL = "cancel"
+        private const val WAITING = "waiting"
+        private fun prefs(context: Context) = context.getSharedPreferences("downloads", MODE_PRIVATE)
+
+        @Synchronized private fun forget(context: Context, id: String) {
+            val now = prefs(context).getStringSet(WAITING, emptySet())!!
+            if (id in now) prefs(context).edit().putStringSet(WAITING, now - id).commit()
+        }
+
+        @Synchronized fun follow(context: Context, ids: List<String>, save: Boolean) {
+            if (save) prefs(context).edit().putStringSet(WAITING, prefs(context).getStringSet(WAITING, emptySet())!! + ids).commit()
+            context.startForegroundService(Intent(context, DownloadService::class.java))
+        }
+    }
+}

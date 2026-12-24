@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowRight, ChevronDown, ClipboardPaste, FileUp, Headphones, Image as ImageIcon, Link2, LoaderCircle, Video } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { APP, native, SHARED } from "@/lib/app";
 import { engine } from "@/lib/engine";
 import { ApiError, isAbort, messageOf } from "@/lib/engine/types";
 import { parseLinks } from "@/lib/format";
@@ -207,10 +208,19 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
     });
   }, [receive, type]);
 
+  // Sharing a link with the app is a request to read it.
+  useEffect(() => {
+    if (!APP) return;
+    const take = () => { const link = native()?.shared(); if (link) type(link, true); };
+    take();
+    window.addEventListener(SHARED, take);
+    return () => window.removeEventListener(SHARED, take);
+  }, [type]);
+
   const paste = async () => {
     field.current?.focus();
     try {
-      const clip = await navigator.clipboard.readText();
+      const clip = native()?.paste() ?? await navigator.clipboard.readText();
       if (clip.trim()) type(clip.trim(), true);
       else setSubmitError("The clipboard has no text.");
     } catch {
@@ -449,7 +459,7 @@ export function Composer({ onQueued, preset, accept = "video/*,audio/*,image/*,.
         <button type="button" onClick={() => filePicker.current?.click()} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
           choose files
         </button>{" "}
-        from your computer to convert, compress or trim.
+        from your {APP ? "phone" : "computer"} to convert, compress or trim.
       </p>}
       <input ref={filePicker} type="file" hidden multiple accept={accept} aria-label="File to convert"
         onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void upload(files); }} />

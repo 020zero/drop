@@ -1,13 +1,18 @@
 package io.github.zero020.drop
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowInsets
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -18,14 +23,16 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import kotlin.concurrent.thread
 
+/** One window with DROP's own interface, served by the engine on this phone. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var chosen: ValueCallback<Array<Uri>>? = null
+    @Volatile private var shared = ""
 
     @SuppressLint("SetJavaScriptEnabled") // only DROP's own pages are ever shown
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         web = WebView(this).apply {
             setBackgroundColor(getColor(R.color.night))
             settings.javaScriptEnabled = true
@@ -33,35 +40,48 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             webViewClient = Pages()
             webChromeClient = Chooser()
+            addJavascriptInterface(Bridge(), "dropApp")
             setDownloadListener { url, _, disposition, kind, _ -> save(url, URLUtil.guessFileName(url, disposition, kind), disposition) }
         }
         val frame = FrameLayout(this).apply { addView(web) }
         frame.setOnApplyWindowInsetsListener { view, insets ->
             // The interface keeps clear of the status bar, the navigation bar and the keyboard.
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 30) {
                 val room = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 view.setPadding(room.left, room.top, room.right, room.bottom)
                 WindowInsets.CONSUMED
             } else insets
         }
         setContentView(frame)
+        shared = linkIn(intent)
         CookieManager.getInstance().setCookie(Engine.address, "${Engine.cookie}; Path=/; HttpOnly; SameSite=Strict")
-        Engine.start(this) { problem ->
-            if (problem == null) web.loadUrl(Engine.address + handed(intent)) else Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
-        }
+        Engine.start(this) { problem -> if (problem == null) web.loadUrl(Engine.address + "/") else Toast.makeText(this, problem, Toast.LENGTH_LONG).show() }
     }
+
+    override fun onStart() { super.onStart(); visible = true }
+    override fun onStop() { visible = false; super.onStop() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val link = handed(intent)
-        if (link.isNotEmpty()) web.loadUrl("about:blank").also { web.loadUrl(Engine.address + link) }
+        shared = linkIn(intent).ifEmpty { return }
+        web.evaluateJavascript("dispatchEvent(new Event('drop-shared'))", null)
     }
 
-    /** The link in a text that another app shared, in the form that DROP's page already understands. */
-    private fun handed(intent: Intent?): String {
-        if (intent?.action != Intent.ACTION_SEND) return ""
-        val link = Regex("https?://\\S+").find(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())?.value ?: return ""
-        return "/#link=" + Uri.encode(link)
+    /** Apps share a link together with a sentence or a title. */
+    private fun linkIn(intent: Intent?) =
+        if (intent?.action != Intent.ACTION_SEND) "" else Regex("https?://\\S+").findAll(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()).joinToString("\n") { it.value }
+
+    /** What the page may ask of the app. See web/lib/app.ts. */
+    private inner class Bridge {
+        @JavascriptInterface fun paste(): String = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
+
+        @JavascriptInterface fun shared(): String = shared.also { shared = "" }
+
+        @JavascriptInterface fun started(ids: String, save: Boolean) = runOnUiThread {
+            DownloadService.follow(this@MainActivity, ids.split(","), save)
+            // Only now is it clear what a notification would be for. Everything works without them too.
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
     }
 
     private fun save(url: String, guess: String, disposition: String?) {
@@ -103,4 +123,6 @@ class MainActivity : Activity() {
             return runCatching { startActivityForResult(pick, 1) }.onFailure { chosen = null }.isSuccess
         }
     }
+
+    companion object { @Volatile var visible = false }
 }

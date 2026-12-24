@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Composer } from "@/components/composer";
 import { QueueList } from "@/components/queue-list";
 import { SiteIcons } from "@/components/site-icons";
+import { APP } from "@/lib/app";
 import { HOSTED } from "@/lib/hosted";
 
 export default function Home() {
@@ -18,7 +19,7 @@ export default function Home() {
           <span className="block">More downloading.</span>
         </h1>
         <p className="mx-auto max-w-md pt-6 text-balance text-muted sm:text-[17px]">
-          Save video, audio and images from a link. {HOSTED ? "No account needed." : "Everything runs on your own computer."}
+          Save video, audio and images from a link. {HOSTED ? "No account needed." : `Everything runs on your own ${APP ? "phone" : "computer"}.`}
         </p>
       </div>
       <Composer onQueued={reveal} />

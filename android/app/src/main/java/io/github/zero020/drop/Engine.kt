@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -79,6 +80,11 @@ object Engine {
             setRequestProperty("Cookie", cookie)
             connectTimeout = 3000
         }
+
+    fun json(path: String, method: String = "GET"): JSONObject = request(path).run {
+        requestMethod = method
+        try { JSONObject(inputStream.bufferedReader().readText()) } finally { disconnect() }
+    }
 
     /** Python and DROP's files, once for every installed version. A half-finished folder never gets the final name. */
     private fun unpack(app: Context): File {

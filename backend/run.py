@@ -3,6 +3,7 @@
 import os
 import socket
 import sys
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +38,16 @@ def listeners(host: str, port: int) -> list[socket.socket]:
     return ready
 
 
+def end_with_parent() -> None:
+    """The Android app holds our input open. When Android stops the app, nobody else would stop this server."""
+    while sys.stdin.buffer.read(1):
+        pass
+    os._exit(0)
+
+
 if __name__ == "__main__":
+    if os.environ.get("DROP_ACCESS_KEY"):
+        threading.Thread(target=end_with_parent, daemon=True).start()
     config = uvicorn.Config(
         create_app(), log_level="info", access_log=False, server_header=False,
         proxy_headers=False,  # DROP_BEHIND_PROXY decides whether forwarded addresses are believed

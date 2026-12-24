@@ -37,7 +37,7 @@ for (const { name, link, mode, format, quality } of LINKS) {
     adb("logcat", "-c");
     const start = Date.now();
     adb("shell", `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${link.replaceAll("'", "")}' -n ${APP}/.MainActivity`);
-    await page.getByRole("button", { name: "Read this link" }).click();
+    await page.waitForFunction((wanted) => document.querySelector("form textarea")?.value.includes(wanted), link.slice(0, 40));
     const submit = page.locator("form button[type=submit]");
     const refused = page.locator("form [role=alert]");
     await Promise.race([
