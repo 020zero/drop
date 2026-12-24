@@ -28,7 +28,7 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - name: Tools and files
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done # now and then the source of the packages hangs
           (cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
           bash web/phone/media.sh media
       - name: The website of this branch

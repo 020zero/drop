@@ -125,7 +125,7 @@ DROP reads links with [yt-dlp](https://github.com/yt-dlp/yt-dlp), so many more m
 - Only public media. Stories, WhatsApp statuses, private accounts and age-restricted videos need a login, which DROP does not support.
 - No services with DRM, such as Netflix, Disney+, Spotify or Apple Music.
 - No live streams in progress.
-- Vimeo, Dailymotion, Bandcamp, Reddit, Rumble and 9GAG refuse tools like DROP. TikTok is untested.
+- Vimeo, Dailymotion, Bandcamp, Reddit, Rumble and 9GAG refuse tools like DROP. Some networks block TikTok.
 - Sites change often. A site that worked yesterday can stop until yt-dlp is updated.
 - Reading a link takes a few seconds, because the site has to answer.
 

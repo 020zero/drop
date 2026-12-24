@@ -89,7 +89,8 @@ Links were read in 0.8 to 2.9 seconds, from pasting to the preview, over a home 
 | Safari | The main tests run in WebKit on a Mac, which is close to Safari but not the same. Before version 26, sound needs the slower converter. |
 | Chrome on Android | The main tasks are tested in the real Chrome on a simulated Android 16 phone, with touches and Android's own file picker. No physical phone was used yet. |
 | Firefox on Android | Untested. It has no WebCodecs, so it is slow. |
-| Safari on iPhone, Samsung Internet | Untested. |
+| Safari on iPhone | The main tasks are tested in Safari on a simulated iPhone with iOS 26, with the photo library, the list of files and the question before a download that iOS itself shows. No physical iPhone was used yet. |
+| Samsung Internet | Untested. It is only offered for real Android phones. It uses Chrome's engine. |
 
 H.265, AV1 and VP9 are only offered where the browser has an encoder for them. The website does not make subtitles and does not open files with copy protection.
 
@@ -102,7 +103,7 @@ H.265, AV1 and VP9 are only offered where the browser has an encoder for them. T
 - **Large photos.** Safari on iPhones before iOS 18 leaves pictures of more than 16 megapixels empty and does not say so. DROP notices and suggests a smaller width. Chrome opens very large JPEGs smaller when a phone has little memory, for example 48 megapixels as 37 with 4 GB. DROP says so under the finished file.
 - **Large files** are read and written in pieces. A video of 1 GB became an MP3 in a tab that used about 370 MB of memory.
 
-The test for phones is `web/phone/android.mjs`. The workflow "Website on Android" starts a phone on one of GitHub's machines, uses the website and plays every file that arrives. It is started by hand, for this website or another address. Such a phone has no video chip, so its speed says nothing about a real one.
+The tests for phones are `web/phone/android.mjs` and `web/phone/iphone/`. The workflows "Website on Android" and "Website on iPhone" start a phone on one of GitHub's machines, use the website and play every file that arrives. They are started by hand, for this website or another address. Such phones have no video chip of their own, so their speed says nothing about a real one.
 
 ## Links to DROP on the same computer
 
