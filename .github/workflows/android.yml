@@ -97,6 +97,8 @@ jobs:
           source android/native/versions.sh
           url=URL_python_${ABI//-/_}; curl -fsSL --retry 3 -o python.tar.gz "${!url}"
           python android/engine.py "$ABI" native wheels python.tar.gz web/out out/app
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: "~/.gradle/caches", key: "gradle-${{ hashFiles('android/*.kts', 'android/app/*.kts') }}" }
       - name: Package
         env: { JAVA_HOME: "/usr/lib/jvm/temurin-21-jdk-amd64" }
         run: |
