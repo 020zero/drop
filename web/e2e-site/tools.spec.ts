@@ -84,6 +84,19 @@ test("compressing makes a smaller video that still plays @every", async ({ page 
   expect(stream(path, "video")).toMatchObject({ codec_name: "h264", height: 720 });
 });
 
+/** What many phones have: an encoder for nothing but the simplest profile of H.264. */
+const PHONE = `{ const richer = /^avc1\\.(64|4d)/i, { isConfigSupported } = VideoEncoder, { configure } = VideoEncoder.prototype;
+  VideoEncoder.isConfigSupported = async (config) => (richer.test(config.codec) ? { supported: false, config } : isConfigSupported.call(VideoEncoder, config));
+  VideoEncoder.prototype.configure = function (config) { if (richer.test(config.codec)) throw new DOMException("Unsupported", "NotSupportedError"); return configure.call(this, config); }; }`;
+
+test("a phone's own H.264 encoder is used, not the slow converter", async ({ page, context }) => {
+  await context.route("**/worker/worker-*.js", async (route) => { const response = await route.fetch(); await route.fulfill({ response, body: PHONE + await response.text() }); });
+  await context.route("**/engine/**", (route) => route.abort());
+  await add(page, "video-compressor/", "noisy.mp4");
+  const { path } = await save(page);
+  expect(stream(path, "video")).toMatchObject({ codec_name: "h264", profile: expect.stringMatching(/Baseline/), height: 720 });
+});
+
 test("compressing to a size stays under it", async ({ page }) => {
   await add(page, "video-compressor/", "noisy.mp4");
   await pick(page, "Compression", "Target size");
