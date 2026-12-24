@@ -80,10 +80,11 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
-        if (web.url != null && !Engine.alive) recreate() // Android may have ended the engine to get memory back
+        Engine.ended = { recreate() } // that starts it again
+        if (web.url != null && !Engine.alive) recreate() // it ended while nobody was looking
     }
 
-    override fun onStop() { visible = false; super.onStop(); letGo() }
+    override fun onStop() { visible = false; Engine.ended = null; super.onStop(); letGo() }
 
     /**
      * Every web engine borrows fonts from Google's services when it starts. Those before version 116 only give them back when memory

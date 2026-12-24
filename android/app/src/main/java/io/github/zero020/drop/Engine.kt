@@ -30,6 +30,9 @@ object Engine {
     @Volatile var unpacking = false; private set
     @Volatile private var process: Process? = null
     val alive get() = process?.isAlive == true
+    /** Told on the main thread when an engine that worked ends by itself, for example because Android wanted its memory back. */
+    @Volatile var ended: (() -> Unit)? = null
+    private val ends = ArrayDeque<Long>()
     private var starting = false
     private val waiting = mutableListOf<(String?) -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -76,6 +79,16 @@ object Engine {
             SystemClock.sleep(40)
         }
         Log.i(TAG, "engine ready: unpacked in ${unpacked - begin} ms, started in ${SystemClock.elapsedRealtime() - unpacked} ms")
+        thread(name = "engine-end", isDaemon = true) {
+            started.waitFor()
+            Log.w(TAG, "the engine ended")
+            main.post {
+                val now = SystemClock.elapsedRealtime()
+                ends.addLast(now)
+                while (now - ends.first() > 60_000) ends.removeFirst()
+                if (process === started && ends.size <= 3) ended?.invoke() // one that ends again and again is left alone
+            }
+        }
     }
 
     private fun answers() = runCatching { request("/api/health").run { (responseCode == 200).also { disconnect() } } }.getOrDefault(false)

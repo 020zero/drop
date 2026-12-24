@@ -43,6 +43,7 @@ class DownloadService : Service() {
         val kept = prefs(this)
         var quiet = 0
         var shown = "" to 0L
+        var doing = ""
         while (true) {
             awake.acquire(60_000)
             var active = 0
@@ -58,9 +59,12 @@ class DownloadService : Service() {
                     else -> forget(this, id)
                 }
             }
+            if (jobs == null && doing.isNotEmpty() && !Engine.alive) tell("DROP was stopped", "Not done: $doing. Open DROP to try again.", null)
+            if (jobs != null || !Engine.alive) doing = ""
             if (active > 0) {
                 quiet = 0
                 val what = if (active > 1) "$active downloads" else title
+                doing = what
                 val now = "$what ${(percent / active).toInt()}"
                 if (now != shown.first && SystemClock.elapsedRealtime() - shown.second > 1500) {
                     shown = now to SystemClock.elapsedRealtime()

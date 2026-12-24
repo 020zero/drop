@@ -26,6 +26,12 @@ async function notifications() {
   const now = nodes().filter((n) => n.app === "com.android.systemui"), from = now.findIndex((n) => FILM_NAME.test(n.text));
   return from < 0 ? "" : now.slice(Math.max(0, from - 3), from + 6).map((n) => n.text || n.desc).filter(Boolean).join(" | ");
 }
+/** Home, and on a busy phone that takes a moment. */
+async function leave() {
+  shell("input keyevent HOME");
+  for (let i = 0; i < 20 && shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true").includes(APP); i++) await wait(500);
+  await wait(800);
+}
 /** Android's file picker drops a press while its list is still being loaded. */
 async function pick(name) {
   for (let i = 0; i < 5; i++) {
@@ -84,12 +90,21 @@ const CASES = {
     } finally { shell("settings put system font_scale 1.0"); page = await start(); }
   },
   "the engine was ended": async () => {
-    const pid = shell("ps -A -o PID,ARGS").split("\n").find((line) => line.includes("backend/run.py")).trim().split(/\s+/)[0];
-    shell("input keyevent HOME"); await wait(800); shell(`run-as ${APP} kill -9 ${pid}`); await wait(800); quiet();
-    shell(`am start -n ${APP}/.MainActivity`); const begin = Date.now();
-    while (!said().includes("engine ready")) { if (Date.now() - begin > 30_000) throw new Error("it was not started again"); await wait(300); }
-    await wait(2000); page = await start();
-    return "it starts again when DROP is opened";
+    const end = () => {
+      const pid = shell("ps -A -o PID,ARGS").split("\n").find((line) => line.includes("backend/run.py")).trim().split(/\s+/)[0];
+      quiet(); shell(`run-as ${APP} kill -9 ${pid}`);
+    };
+    const restarted = async (when) => {
+      for (const begin = Date.now(); !said().includes("engine ready"); await wait(300)) if (Date.now() - begin > 30_000) throw new Error(`it did not start again ${when}`);
+      await wait(2500); page = await again(page); await page.getByRole("textbox").waitFor();
+    };
+    end(); await restarted("while DROP was in front");
+    shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); await press(page); await wait(2500);
+    await leave(); end(); await wait(4000);
+    const told = await notifications(), left = processes(); shot("stopped"); shell("cmd statusbar collapse");
+    if (!/was stopped/.test(told) || left.length) throw new Error(`the notifications say "${told}", and there is still ${left.join(" ; ") || "nothing"}`);
+    shell(`am start -n ${APP}/.MainActivity`); await restarted("when DROP was opened");
+    return `it starts again by itself, and in the background a notification says: ${told}`;
   },
   "other apps get nothing": async () => {
     const answers = ports().map((p) => `${p}: ${shell(`printf 'GET /api/jobs HTTP/1.0\\r\\nHost: 127.0.0.1:${p}\\r\\n\\r\\n' | timeout 10 nc -w 3 127.0.0.1 ${p} | head -1`).trim()}`);
@@ -131,8 +146,7 @@ const CASES = {
   "in the background, with a notification": async () => {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Audio", format: "MP3" });
     quiet(); const begin = Date.now();
-    await press(page); await wait(1500);
-    shell("input keyevent HOME"); await wait(1000);
+    await press(page); await wait(1500); await leave();
     const seen = await notifications(); shot("notification");
     shell("cmd statusbar collapse");
     const file = await saved(null, 240_000); const took = seconds(begin);
@@ -158,9 +172,10 @@ const CASES = {
     shell(share(FILM)); await pasted(page, FILM); await choose(page, { mode: "Video", format: "WEBM" }); // takes minutes
     quiet(); const before = downloads().length;
     await press(page); await wait(2000);
-    shell("input keyevent HOME"); await wait(800); await notifications(); shot("notification-cancel");
     let presses = 0;
-    while (presses < 3 && !/ cancel \d/.test(said())) { // the list moves while it is redrawn, then a press can miss
+    // Android makes the button anew whenever the progress changes. Without a graphics chip that takes a moment, and a press right then opens DROP.
+    while (presses < 3 && !/ cancel \d/.test(said())) {
+      await leave(); await notifications(); shot("notification-cancel");
       if (!await tap(/^cancel$/i, 8000)) throw new Error(`no Cancel after ${presses} presses: ${words().slice(0, 200)}`);
       presses++; await wait(2500);
     }
