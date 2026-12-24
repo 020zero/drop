@@ -145,6 +145,11 @@ quickjs() {
   cmake_build .
 }
 
+starter() {
+  get python_${ABI//-/_}
+  "$CC" -O2 -fPIE -pie $PAGES -I prefix/include/python3.14 "$HERE/launcher.c" -L prefix/lib -lpython3.14 -o "$WORK/drop_python"
+}
+
 step x264 x264
 step x265 x265
 step lame lame
@@ -155,10 +160,12 @@ step dav1d dav1d
 step webp webp
 step ffmpeg ffmpeg
 step quickjs quickjs
+starter
 
 put() { "$STRIP" --strip-unneeded -o "$OUT/$2" "$1"; }
 put "$WORK/ffmpeg/bin/ffmpeg" libdrop_ffmpeg.so
 put "$WORK/ffmpeg/bin/ffprobe" libdrop_ffprobe.so
 for file in "$WORK"/ffmpeg/lib/lib*.so; do put "$file" "$(basename "$file")"; done
 put "$WORK/src/build-quickjs/qjs" libdrop_qjs.so
+put "$WORK/drop_python" libdrop_python.so
 ls -l "$OUT" | awk '{print $5, $9}'

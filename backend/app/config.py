@@ -83,6 +83,8 @@ class Settings:
     # Public mode: unfinished downloads and simultaneous uploads for one internet address.
     client_jobs: int = field(default_factory=lambda: _int("JOBS_PER_VISITOR", 5))
     client_uploads: int = field(default_factory=lambda: _int("UPLOADS_PER_VISITOR", 2))
+    # Set by the Android app. Every app on a phone can reach this server, so each request then has to carry this key as a cookie.
+    access_key: str = field(default_factory=lambda: os.environ.get("DROP_ACCESS_KEY", ""), repr=False)
     # Shown in the footer so people can report problems. An email address or a link.
     abuse_contact: str = field(default_factory=lambda: os.environ.get("DROP_ABUSE_CONTACT", "").strip()[:200])
 
@@ -115,7 +117,9 @@ class Settings:
 
     ffmpeg: str | None = field(default_factory=lambda: _tool("ffmpeg", "ffmpeg/bin/ffmpeg.exe"))
     ffprobe: str | None = field(default_factory=lambda: _tool("ffprobe", "ffmpeg/bin/ffprobe.exe"))
+    # yt-dlp needs one of these for YouTube. The Android app comes with QuickJS, because it is small.
     node: str | None = field(default_factory=lambda: _tool("node", "node/node.exe"))
+    quickjs: str | None = field(default_factory=lambda: os.environ.get("DROP_QUICKJS") or None)
 
     @property
     def tmp_dir(self) -> Path:

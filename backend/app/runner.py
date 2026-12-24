@@ -25,6 +25,7 @@ from .errors import DropError
 log = logging.getLogger("drop.worker")
 WORKER = Path(__file__).with_name("worker.py")
 WINDOWS = sys.platform == "win32"
+ANDROID = sys.platform == "android"
 
 if WINDOWS:
     import ctypes
@@ -111,9 +112,10 @@ def _posix_limits(max_file: int):
 
 def _environment(settings: Settings, work: Path, proxy: str) -> dict[str, str]:
     keep = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "NUMBER_OF_PROCESSORS",
-            "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL")
+            "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL",
+            "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_ART_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT", "LD_LIBRARY_PATH", "DROP_PYTHON_HOME")
     env = {k: os.environ[k] for k in keep if k in os.environ}
-    system = [os.path.join(env["SYSTEMROOT"], "System32")] if WINDOWS and "SYSTEMROOT" in env else ["/usr/bin", "/bin"]
+    system = [os.path.join(env["SYSTEMROOT"], "System32")] if WINDOWS and "SYSTEMROOT" in env else ["/system/bin"] if ANDROID else ["/usr/bin", "/bin"]
     tools = [str(Path(t).parent) for t in (settings.ffmpeg, settings.node) if t]
     env["PATH"] = os.pathsep.join(dict.fromkeys([*tools, *system]))
     for name in ("TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME"):
@@ -142,7 +144,7 @@ def run_worker(settings: Settings, spec: dict[str, Any], on_event: Callable[[dic
         raise DropError("setup", "FFmpeg was not found. Run setup.ps1, then restart DROP.", 503)
     work = Path(spec["work_dir"])
     spec = {
-        **spec, "ffmpeg": settings.ffmpeg, "ffprobe": settings.ffprobe, "node": settings.node,
+        **spec, "ffmpeg": settings.ffmpeg, "ffprobe": settings.ffprobe, "node": settings.node, "quickjs": settings.quickjs,
         "cache_dir": str(settings.cache_dir), "max_file_bytes": settings.max_file_bytes,
         "max_duration": settings.max_duration, "max_playlist": settings.max_playlist, "contact": settings.contact,
     }

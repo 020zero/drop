@@ -1,0 +1,90 @@
+"""Puts together what the Android app needs besides its own code: programs, and one ZIP with Python, DROP and the interface.
+
+    python3.14 android/engine.py <arm64-v8a|x86_64> <folder with native programs> <folder with wheels> <python for Android .tar.gz> <built interface> <output folder>
+
+Run it with the same Python version as the one that is packed, because the files are compiled here.
+"""
+
+import compileall
+import hashlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SHORT = "3.14"
+# The makers' own builds from python.org.
+SHA256 = {
+    "arm64-v8a": "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4",
+    "x86_64": "01b813a6500a0408a5294883dec293ccd8aff1c8a906e4701aa097176c4b0cd0",
+}
+LIBRARIES = (f"libpython{SHORT}.so", "libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so")
+# Parts of Python that DROP never uses.
+UNUSED = ("test", "idlelib", "tkinter", "turtledemo", "turtle.py", "ensurepip", "venv", "pydoc_data", "__phello__", "site-packages", "_pyrepl", "unittest", "lib2to3")
+
+
+def compiled(folder: Path) -> None:
+    """Replaces every .py by its compiled form. That loads faster, and Android's file system is slow with many files."""
+    if not compileall.compile_dir(folder, quiet=1, legacy=True, optimize=0, invalidation_mode=None, workers=0):
+        print("some files could not be compiled", file=sys.stderr)
+    for source in folder.rglob("*.py"):
+        if source.with_suffix(".pyc").is_file():
+            source.unlink()
+    for cache in list(folder.rglob("__pycache__")):
+        shutil.rmtree(cache)
+
+
+def main() -> None:
+    abi, native, wheels, python, page, out = sys.argv[1], *map(Path, sys.argv[2:7])
+    assert sys.version.startswith(SHORT + "."), f"needs Python {SHORT}"
+    if hashlib.sha256(python.read_bytes()).hexdigest() != SHA256[abi]:
+        sys.exit("Python does not match its checksum")
+    target = out / abi
+    shutil.rmtree(target, ignore_errors=True)
+    lib, assets = target / "lib" / abi, target / "assets"
+    lib.mkdir(parents=True), assets.mkdir(parents=True)
+    for file in native.glob("*.so"):
+        shutil.copy2(file, lib)
+
+    with tempfile.TemporaryDirectory() as folder:
+        stage, source = Path(folder, "stage"), Path(folder, "python")
+        with tarfile.open(python) as archive:
+            archive.extractall(source, filter="data")
+        prefix = source / "prefix" / "lib"
+        for name in LIBRARIES:
+            shutil.copy2((prefix / name).resolve(), lib / name)
+
+        standard = stage / "lib" / f"python{SHORT}"
+        shutil.copytree(prefix / f"python{SHORT}", standard, ignore=lambda at, names: [
+            n for n in names if (Path(at) == prefix / f"python{SHORT}" and (n in UNUSED or n.startswith("config-"))) or n == "__pycache__"
+            or (Path(at).name == "lib-dynload" and n.startswith(("_test", "_ctypes_test", "xx")))])
+
+        packages = standard / "site-packages"
+        tags = [f"--platform=android_{api}_{abi.replace('-', '_')}" for api in range(29, 20, -1)]
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-compile", "--target", str(packages), *tags,
+                        "--python-version", SHORT, "--implementation", "cp", "--only-binary=:all:", "--find-links", str(wheels),
+                        "-r", str(ROOT / "backend" / "requirements.txt")], check=True)
+        shutil.rmtree(packages / "bin", ignore_errors=True)
+        compiled(standard)
+
+        drop = stage / "drop"
+        shutil.copytree(ROOT / "backend" / "app", drop / "backend" / "app", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy2(ROOT / "backend" / "run.py", drop / "backend")
+        shutil.copy2(ROOT / "LICENSE", drop)
+        compileall.compile_dir(drop, quiet=1, invalidation_mode=None)
+        shutil.copytree(page, drop / "web")
+
+        files = sorted(f for f in stage.rglob("*") if f.is_file())
+        with zipfile.ZipFile(assets / "engine.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+            for file in files:
+                bundle.write(file, file.relative_to(stage))
+        native_files = [f.relative_to(stage).as_posix() for f in files if f.suffix == ".so"]
+        print(f"{abi}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.0f} MB, packed {(assets / 'engine.zip').stat().st_size / 1e6:.1f} MB, {len(native_files)} of them native")
+        print("programs:", ", ".join(f"{f.name} {f.stat().st_size / 1e6:.1f}" for f in sorted(lib.iterdir())))
+
+
+main()

@@ -1,0 +1,8 @@
+<resources>
+    <color name="night">#0C0D0E</color>
+    <color name="surface">#17191C</color>
+    <style name="Drop" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">#C5FA75</item>
+    </style>
+</resources>

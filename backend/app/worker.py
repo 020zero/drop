@@ -140,6 +140,8 @@ class Worker:
                 params.pop("playlistend")
             if self.spec.get("node"):
                 params["js_runtimes"] = {"node": {"path": self.spec["node"]}}
+            elif self.spec.get("quickjs"):
+                params["js_runtimes"] = {"quickjs": {"path": self.spec["quickjs"]}}
             self._ydl = YoutubeDL(params, auto_init=True)
         return self._ydl
 

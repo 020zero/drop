@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
@@ -37,6 +38,7 @@ from .security import validate_url
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 _COOKIE = "drop_visitor"
+_KEY_COOKIE = "drop_key"
 _TOKEN = re.compile(r"^[\w-]{43}$")
 _API_CSP = "default-src 'none'; frame-ancestors 'none'; sandbox"
 
@@ -122,6 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        if settings.access_key and not hmac.compare_digest(request.cookies.get(_KEY_COOKIE, "").encode(), settings.access_key.encode()):
+            return _error("no_key", "Only the DROP app may use this address.", 403)
         # The Host check defeats DNS rebinding and the Origin check defeats cross-site
         # requests. Without them any web page could drive a server on localhost.
         host = request.headers.get("host", "").lower()
