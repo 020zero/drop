@@ -219,7 +219,7 @@ const CASES = {
         await wait(2000);
         const now = /mWakefulness=(\w+)/.exec(shell("dumpsys power | grep mWakefulness="))?.[1];
         if (now !== "Awake") await wait(3000);
-        if (saved().length > before.length) break; // with the work done, the screen may go off
+        if (!await page.getByRole("button", { name: /^Cancel/ }).count()) break; // with the work done, the screen may go off
         awake = now;
       }
       console.log(`   after ${seconds} s without a touch the phone is ${awake}; ${await rowText()}`);
