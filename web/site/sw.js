@@ -24,6 +24,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.startsWith("/api/")) return; // a DROP server behind the same address: live progress and finished files are nothing to keep
   // The engine is stored by lib/engine/browser/ffmpeg.ts once it is complete. Cancelling a conversion interrupts its download.
   if (url.pathname.includes("/engine/")) event.respondWith(caches.match(request).then((hit) => hit ?? fetch(request)));
   // File names in here change with their content, so a stored copy is always right.

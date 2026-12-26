@@ -1,3 +1,4 @@
+import { SERVER } from "./hosted";
 import type { Draft } from "./outputs";
 import { MEDIA, SOUND, VIDEO } from "./pick";
 
@@ -157,7 +158,7 @@ export const TASKS: Tool[] = [
   },
 ];
 
-const PATH = { question: "Where does the file travel?", answer: "From the site straight to your browser. DROP has no server in between, so the site sees your internet address, as it does when you open the page yourself." };
+const PATH = { question: "Where does the file travel?", answer: `From the site straight to your browser. ${SERVER ? "The" : "DROP has no server in between, so the"} site sees your internet address, as it does when you open the page yourself.${SERVER ? " Several links pasted at once go through DROP's server instead." : ""}` };
 const RIGHTS = { question: "May I keep it?", answer: "That depends on who made it. Only save what is yours, what its license allows, or what you have permission for." };
 
 /** Pages about one place that links come from. They exist only where the browser can really do it, and are found through /media-downloader/. */
@@ -219,6 +220,7 @@ export const SOURCES = PLACES.map((place): Tool => ({ ...place, parent: "media-d
 /** Everything that app/[tool] shows. */
 export const PAGES = [...TOOLS, ...TASKS, ...SOURCES];
 
-export const SITE = "https://020zero.github.io";
+/** Where the website is served from. A server with a domain of its own names it while building. */
+export const SITE = process.env.NEXT_PUBLIC_DROP_SITE || "https://020zero.github.io";
 export const BASE = process.env.NEXT_PUBLIC_DROP_BASE ?? "";
 export const address = (slug = "") => `${SITE}${BASE}/${slug ? `${slug}/` : ""}`;

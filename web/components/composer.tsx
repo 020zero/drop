@@ -10,7 +10,7 @@ import {
   capabilitiesOf, changedSettings, CUSTOM, DEFAULT_DRAFT, draftProblem, fit, forgetMedia, formatsFor, loadDraft, MODES, qualitiesFor, saveDraft, startFor, toOptions, withFormat, withMode,
   type Capabilities, type Draft,
 } from "@/lib/outputs";
-import { WEB } from "@/lib/hosted";
+import { SERVER, WEB } from "@/lib/hosted";
 import { useQueueActions } from "@/lib/queue";
 import type { Codec, Entry, ItemKind, JobItem, JobOptions, Media, Mode } from "@/lib/types";
 import { Checkbox, Segmented } from "./fields";
@@ -453,7 +453,7 @@ export function Composer({ onQueued, preset, accept = MEDIA, watch = false }: {
       </form>
 
       {WEB ? (
-        <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. Links are fetched straight from their site.</p>
+        <p className="pt-4 text-center text-sm text-muted">Your files stay on this device. {SERVER ? "Links that this page cannot read go through DROP's server." : "Links are fetched straight from their site."}</p>
       ) : <p className="pt-4 text-center text-sm text-muted">
         Or{" "}
         <button type="button" onClick={choose} className="-my-3 rounded py-3 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
