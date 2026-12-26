@@ -40,15 +40,22 @@ export default function setup() {
   make("noisy.mp4", "-f", "lavfi", "-i", "mandelbrot=s=1280x720:r=30", "-f", "lavfi", "-i", "anoisesrc=d=12:a=0.2", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "9M", "-pix_fmt", "yuv420p", "-c:a", "aac");
   make("sound.m4a", "-i", file("clip.mp4"), "-vn", "-c:a", "aac");
   make("quiet.wav", "-f", "lavfi", "-i", "sine=300:d=6", "-af", "volume=0.05");
+  const tone = ["-f", "lavfi", "-i", "sine=440:d=4"];
+  make("tone.caf", ...tone); make("tone.aiff", ...tone); make("tone.wma", ...tone);
   make("deep.flac", "-f", "lavfi", "-i", "sine=440:r=96000:d=3", "-ac", "2", "-sample_fmt", "s32", "-c:a", "flac");
   make("cover.jpg", "-f", "lavfi", "-i", "color=red:s=300x300", "-frames:v", "1");
   make("tagged.mp3", "-i", file("song.mp3"), "-i", join(MEDIA, "cover.jpg"), "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-metadata", "title=A Test Song", "-metadata", "artist=Someone");
   make("photo.bmp", "-i", file("photo.png")); 
   // Not every FFmpeg can write these. The tests that need them only run where it can.
   const optional = (...args: Parameters<typeof make>) => { try { make(...args); } catch { /* left out */ } };
+  optional("tone.amr", "-f", "lavfi", "-i", "sine=440:d=4", "-ar", "8000", "-ac", "1", "-c:a", "libopencore_amrnb");
   optional("old.ogv", ...clip, "-c:v", "libtheora", "-c:a", "libvorbis");
   optional("photo.webp", "-i", file("photo.png")); optional("photo.avif", "-i", file("photo.png"), "-c:v", "libaom-av1", "-still-picture", "1", "-cpu-used", "8", "-frames:v", "1");
   make("plain.jpg", "-i", file("photo.png"), "-frames:v", "1", "-q:v", "2");
+  make("photo24.jpg", "-f", "lavfi", "-i", "testsrc2=s=5712x4284", "-frames:v", "1", "-q:v", "4"); // as large as new iPhones take them
+  // The same photo with bytes before one of its parts that only fill space. The format allows any number of them.
+  const large = readFileSync(join(MEDIA, "photo24.jpg")), size = large.indexOf(Buffer.from([0xff, 0xc0]));
+  writeFileSync(join(MEDIA, "photo24-filled.jpg"), Buffer.concat([large.subarray(0, size), Buffer.from([0xff, 0xff, 0xff]), large.subarray(size)]));
   // A photo that names its camera, as phones write it: one entry (Make, 0x010f) in a TIFF block right after the start.
   const maker = Buffer.from("SECRETCAMERA\0");
   const tiff = Buffer.concat([Buffer.from("49492a0008000000" + "0100" + "0f010200" + "0d000000" + "1a000000" + "00000000", "hex"), maker]);

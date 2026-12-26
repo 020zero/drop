@@ -640,6 +640,11 @@ def is_short(url: str) -> bool:
     return bool(_SHORT.match(url))
 
 
+def is_shared(url: str) -> bool:
+    """The links Facebook's app hands out. They only lead somewhere for visitors when the post is public."""
+    return bool(re.match(r"https?://(?:(?:www\.|m\.)?facebook\.com/share/|fb\.watch/)", url, re.IGNORECASE))
+
+
 def unwrap(url: str) -> str:
     """Sites send signed-out visitors to a login page that carries the real address."""
     parts = urlsplit(url)

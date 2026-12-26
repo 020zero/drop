@@ -1,0 +1,84 @@
+name: Website on iPhone
+
+# The website in Safari on an iPhone simulator: this branch, or an address. Reads only, publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      site: { description: "Address to test instead of this branch" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  files:
+    name: Test files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: |
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
+          bash web/phone/media.sh media
+          cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund && npm run build:site | tail -1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: phone-media, path: media, retention-days: 1, compression-level: 0 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: phone-site, path: web/out-web, retention-days: 1 }
+
+  iphone:
+    name: Safari on iPhone (part ${{ matrix.part.name }})
+    needs: files
+    runs-on: macos-15-intel # GitHub often has none of its ARM Macs left, and a simulated iPhone starts faster here than on macos-26-intel
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: 1, tests: "test1Facts test1Kinds test3VideoFromLibraryToMP3 test4Mkv test4Song test4VideoTo360p" }
+          - { name: 2, tests: "test4VideoCompressed test5HeicFromLibrary test5HeicFromFiles test6PhotoToWebp test6LargePhoto" }
+          - { name: 3, tests: "test2FirstLook test7CancelAndRetry test8InTheBackground test9LargeVideoToMP3 testALink testBYouTube" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: phone-media, path: media }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: phone-site, path: web/out-web }
+      - name: Project tool
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); echo "$xcode"; echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip && echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Use the website
+        env: { TEST_RUNNER_SITE: "${{ inputs.site || 'http://localhost:8130/drop/' }}" } # the prefix hands it on to the test inside the simulator
+        run: |
+          (cd web && nohup node site/serve.mjs 8130 >/dev/null 2>&1 &)
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8130/drop/ && echo "the website of this branch answers"
+          bash web/phone/iphone/run.sh media results "${{ matrix.part.tests }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "iphone-${{ matrix.part.name }}", path: "results/shots/*.png\nresults/xcodebuild.log\nresults/files/*", retention-days: 14 }
+
+  check:
+    name: What arrived
+    needs: iphone
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "iphone-*", path: got }
+      - run: |
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
+          mkdir files; for part in got/*/; do [ -d "$part/files" ] && for file in "$part"/files/*; do cp "$file" "files/$(basename "$part")-$(basename "$file")"; done; done
+          bash web/phone/iphone/check.sh files

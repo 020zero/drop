@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { decodes, file, packets, pixel, played, probe, shown } from "./fixtures";
 
 /* Real files go through the published page with no server behind it, and what the browser saved is inspected with FFprobe. */
@@ -83,6 +83,94 @@ test("compressing makes a smaller video that still plays @every", async ({ page 
   expect(statSync(path).size).toBeLessThan(statSync(file("noisy.mp4")).size * 0.65);
   expect(stream(path, "video")).toMatchObject({ codec_name: "h264", height: 720 });
 });
+
+/** Lets the worker find another browser than the one it runs in. */
+const pretend = (context: BrowserContext, code: string) => context.route("**/worker/worker-*.js", async (route) => { const response = await route.fetch(); await route.fulfill({ response, body: code + await response.text() }); });
+// DROP gets the next worker ready in advance, and a test can be over before that one is there.
+test.afterEach(({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
+/** What many phones have: an encoder for nothing but the simplest profile of H.264. */
+const PHONE = `{ const richer = /^avc1\\.(64|4d)/i, { isConfigSupported } = VideoEncoder, { configure } = VideoEncoder.prototype;
+  VideoEncoder.isConfigSupported = async (config) => (richer.test(config.codec) ? { supported: false, config } : isConfigSupported.call(VideoEncoder, config));
+  VideoEncoder.prototype.configure = function (config) { if (richer.test(config.codec)) throw new DOMException("Unsupported", "NotSupportedError"); return configure.call(this, config); }; }`;
+
+test("a phone's own H.264 encoder is used, not the slow converter", async ({ page, context }) => {
+  await pretend(context, PHONE);
+  await context.route("**/engine/**", (route) => route.abort());
+  await add(page, "video-compressor/", "noisy.mp4");
+  const { path } = await save(page);
+  expect(stream(path, "video")).toMatchObject({ codec_name: "h264", profile: expect.stringMatching(/Baseline/), height: 720 });
+});
+
+/** iPhones before iOS 18: a canvas of more than 16 megapixels stays empty, without a complaint. */
+const OLD_IPHONE = `{ const { getContext } = OffscreenCanvas.prototype;
+  OffscreenCanvas.prototype.getContext = function (...args) { const context = getContext.apply(this, args); if (this.width * this.height > 4096 * 4096) context.fillRect = context.drawImage = () => undefined; return context; }; }`;
+
+test("a photo of 24 megapixels keeps its size", async ({ page }) => {
+  await add(page, "image-converter/", "photo24.jpg");
+  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 5712, height: 4284 });
+  await expect(page.getByText("opened the photo smaller")).toHaveCount(0);
+});
+
+test("an old iPhone says that a photo is too large, and makes it smaller", async ({ page, context }) => {
+  await pretend(context, OLD_IPHONE);
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.locator("form button[type=submit]").click();
+  await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByLabel("Width in pixels").fill("4000");
+  const { path } = await save(page);
+  expect(stream(path, "video")).toMatchObject({ width: 4000, height: 3000 });
+  expect(pixel(path, 3900, 2900).some((part) => part > 0)).toBe(true);
+});
+
+/** Seen on an iPhone: a very large picture gets lost on the way, and the browser writes one black dot instead. */
+const LOSES_PICTURES = `{ const { convertToBlob } = OffscreenCanvas.prototype;
+  OffscreenCanvas.prototype.convertToBlob = function (options) { const dot = new OffscreenCanvas(1, 1); dot.getContext("2d"); return convertToBlob.call(this.width > 4096 ? dot : this, options); }; }`;
+
+for (const format of ["JPG", "PNG"]) {
+  test(`a picture that the browser lost is not called finished: ${format}`, async ({ page, context }) => {
+    await pretend(context, LOSES_PICTURES);
+    await add(page, "image-converter/", "photo24.jpg");
+    await pick(page, "Format", format);
+    await page.locator("form button[type=submit]").click();
+    await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("main li").getByRole("button", { name: /^Save / })).toHaveCount(0);
+  });
+}
+
+/** Safari on a slow iPhone: it draws only when the result is asked for, and gives up when it has to write a large one in the same go. */
+const DRAWS_LATER = `{ const { convertToBlob } = OffscreenCanvas.prototype, { drawImage, getImageData } = OffscreenCanvasRenderingContext2D.prototype, waiting = new WeakSet();
+  OffscreenCanvasRenderingContext2D.prototype.drawImage = function (...all) { waiting.add(this.canvas); return drawImage.apply(this, all); };
+  OffscreenCanvasRenderingContext2D.prototype.getImageData = function (...all) { waiting.delete(this.canvas); return getImageData.apply(this, all); };
+  OffscreenCanvas.prototype.convertToBlob = function (options) { return this.width > 4096 && waiting.has(this) ? Promise.reject(new DOMException("The encoding operation failed.", "EncodingError")) : convertToBlob.call(this, options); }; }`;
+
+test("a large photo is drawn before it is written", async ({ page, context }) => {
+  await pretend(context, DRAWS_LATER);
+  await add(page, "image-converter/", "photo24.jpg");
+  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 5712, height: 4284 });
+});
+
+test("a picture that the browser cannot write is refused in plain words", async ({ page, context }) => {
+  await pretend(context, `{ const { convertToBlob } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.convertToBlob = function (options) { return this.width > 4096 ? Promise.reject(new DOMException("The encoding operation failed.", "EncodingError")) : convertToBlob.call(this, options); }; }`);
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.locator("form button[type=submit]").click();
+  await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+});
+
+/** Chrome on a phone with little memory: a large photo is opened at seven eighths of its size. */
+const LITTLE_MEMORY = `{ const open = createImageBitmap;
+  self.createImageBitmap = async (source, ...rest) => { const full = await open(source, ...rest); return source instanceof Blob && full.width > 4000 ? open(full, { resizeWidth: Math.round(full.width * 7 / 8), resizeHeight: Math.round(full.height * 7 / 8) }) : full; }; }`;
+
+for (const name of ["photo24.jpg", "photo24-filled.jpg"]) {
+  test(`DROP says when the browser opened a photo smaller: ${name}`, async ({ page, context }) => {
+    await pretend(context, LITTLE_MEMORY);
+    await add(page, "image-converter/", name);
+    expect(stream((await save(page)).path, "video")).toMatchObject({ width: 4998, height: 3749 });
+    await expect(page.getByText("To save memory, this browser opened the photo smaller: 4998 × 3749 instead of 5712 × 4284.")).toBeVisible();
+  });
+}
 
 test("compressing to a size stays under it", async ({ page }) => {
   await add(page, "video-compressor/", "noisy.mp4");
@@ -229,6 +317,16 @@ test("a video filmed upright stays upright", async ({ page }) => {
   const { path } = await save(page);
   expect(shown(path)).toEqual([360, 640]);
 });
+
+for (const name of ["tone.caf", "tone.aiff", "tone.wma", "tone.amr"]) {
+  test(`${name} becomes MP3`, async ({ page }) => {
+    test.skip(!existsSync(file(name)), "this FFmpeg cannot write it");
+    await add(page, "audio-converter/", name);
+    const { path } = await save(page);
+    expect(stream(path, "audio").codec_name).toBe("mp3");
+    expect(length(path)).toBeCloseTo(4, 0);
+  });
+}
 
 for (const name of ["old.avi", "old.wmv", "old.flv", "stream.ts", "clip.mkv", "clip.webm"]) {
   test(`${name} becomes MP4 with a preview`, async ({ page }) => {

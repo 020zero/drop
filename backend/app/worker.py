@@ -233,6 +233,8 @@ class Worker:
         try:
             response = self.ydl.urlopen(Request(url, headers={"User-Agent": AGENT}))
         except Exception as exc:
+            if posts.is_shared(url) and getattr(exc, "redirect_loop", False) and "/login" in exc.response.url:  # fb.watch does that on some networks
+                raise posts.LOGIN from exc
             print(f"short link not followed: {exc}", file=sys.stderr)
             return url
         final = posts.unwrap(response.url)
@@ -272,6 +274,8 @@ class Worker:
                     print(f"page not readable: {other}", file=sys.stderr)
             if broken and code == "unsupported":
                 raise broken from exc
+            if code == "unsupported" and posts.is_shared(url):  # not even where it leads is told to visitors
+                raise posts.LOGIN from exc
             raise
 
     @staticmethod
@@ -314,23 +318,31 @@ class Worker:
         return self.measure_all({**found, "items": ready})
 
     def measure_all(self, found: dict) -> dict:
+        picks = self.spec.get("picks")
         with ThreadPoolExecutor(4) as pool:
-            list(pool.map(self.measure, [i["info"] for i in found["items"] if i["info"]]))
+            list(pool.map(self.measure, [i["info"] for n, i in enumerate(found["items"], 1) if i["info"] and (not picks or n in picks)]))
         return found
 
     def measure(self, info: dict) -> None:
         """Read size, length and sound from the start of a file when the site does not state them."""
         options = [f for f in info.get("formats") or [] if (f.get("protocol") or "https") in ("http", "https")]
-        if self.spec["task"] != "probe" or not options:
-            return
-        if len(options) != 1:
-            # Facebook among others does not say whether a clip has sound. Audio must not be offered for a silent one.
+        probing = self.spec["task"] == "probe"
+        if len(options) > 1:
+            # Facebook among others does not say what its plain files hold.
             unsure = [f for f in options if f.get("acodec") is None]
-            if unsure and not any((f.get("acodec") or "none") != "none" for f in options):
-                sample = dict(unsure[0])
-                if src := self.sample(sample)[1]:
-                    for f in unsure:
-                        f["acodec"] = src.acodec or "none"
+            plain = [f for f in unsure if not f.get("vcodec") and not formats.quality(f)]
+            codecs = {formats.codec_family(f.get("vcodec")) for f in options} - {None}
+            unheard = not any((f.get("acodec") or "none") != "none" for f in options)
+            listen = probing and unheard
+            if plain and codecs and "h264" not in codecs and (probing or self.options.get("mode") in ("video", "auto")):
+                best = plain[-1]  # H.264, which plays in more places than AV1 and VP9
+                if (src := self.sample(best, 1)[1]) and src.vcodec:
+                    best.update(width=src.width, height=src.height, fps=src.fps, vcodec=src.vcodec, acodec=src.acodec or "none")
+                    unsure = [f for f in unsure if f is not best]
+                    listen = unheard and not src.acodec
+            if listen:  # audio must not be offered for a silent clip
+                self.hear(unsure)
+        if not probing or len(options) != 1:
             return
         chosen = options[0]
         if formats.quality(chosen) and info.get("duration"):
@@ -344,20 +356,36 @@ class Worker:
         if src.vcodec:
             info["_still"] = self.make_thumb(head, name=f"still{next(self._numbers)}.jpg")
 
-    def sample(self, chosen: dict) -> tuple[Path, media.Source | None]:
-        """The first part of a file, and what is in it."""
+    def hear(self, unsure: list[dict]) -> None:
+        """Look for a file with sound. After three silent ones the others count as silent too."""
+        for f in unsure[:3]:
+            src = self.sample(f)[1]
+            if not src:
+                return
+            f["acodec"] = src.acodec or "none"
+            if src.acodec:
+                return
+        for f in unsure[3:]:
+            f["acodec"] = "none"
+
+    def sample(self, chosen: dict, most: int = 3) -> tuple[Path, media.Source | None]:
+        """The first megabytes of a file, and what is in it."""
         from yt_dlp.networking import Request
 
         head, deadline = self.work / f"head{next(self._numbers)}", time.monotonic() + 8
         try:
             response = self.ydl.urlopen(Request(chosen["url"], headers={**(chosen.get("http_headers") or {}), "User-Agent": AGENT}))
             try:
+                length = response.headers.get("Content-Length") or ""
                 with head.open("wb") as handle:
-                    while handle.tell() < 3 * media_mb and time.monotonic() < deadline and (chunk := response.read(64 * 1024)):
+                    while handle.tell() < most * media_mb and time.monotonic() < deadline and (chunk := response.read(64 * 1024)):
                         handle.write(chunk)
             finally:
                 response.close()
-            return head, media.probe(self.spec["ffprobe"], head)
+            src = media.probe(self.spec["ffprobe"], head)
+            if not chosen.get("filesize") and length.isdigit():  # now it is known to be a file and not a page about an error
+                chosen["filesize"] = int(length)
+            return head, src
         except Exception as exc:
             print(f"not measured: {exc}", file=sys.stderr)
             return head, None

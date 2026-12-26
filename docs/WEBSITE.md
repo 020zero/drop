@@ -57,7 +57,7 @@ FFmpeg's faster build needs shared memory. Browsers only allow that when the ser
 
 ## Measurements
 
-One computer with 12 cores, Chrome, December 2026. Other devices will differ, and phones will be slower. No real phone was measured.
+One computer with 12 cores, Chrome, December 2026. Other devices will differ, and phones will be slower. No physical phone was measured.
 
 | | Time | Highest memory of the page |
 | --- | --- | --- |
@@ -87,9 +87,23 @@ Links were read in 0.8 to 2.9 seconds, from pasting to the preview, over a home 
 | Chrome and Edge | Everything. All website tests run in Chrome. |
 | Firefox on a computer | The main tests run there. More files need the slower converter. |
 | Safari | The main tests run in WebKit on a Mac, which is close to Safari but not the same. Before version 26, sound needs the slower converter. |
-| Phones | Layouts are tested at 360 pixels in Chrome on a computer. Real phones are untested. Firefox for Android has no WebCodecs, so it is slow there. |
+| Chrome on Android | The main tasks are tested in the real Chrome on a simulated Android 16 phone, with touches and Android's own file picker. No physical phone was used yet. |
+| Firefox on Android | Untested. It has no WebCodecs, so it is slow. |
+| Safari on iPhone | The main tasks are tested in Safari on a simulated iPhone with iOS 26, with the photo library, the list of files and the question before a download that iOS itself shows. No physical iPhone was used yet. |
+| Samsung Internet | Untested. It is only offered for real Android phones. It uses Chrome's engine. |
 
 H.265, AV1 and VP9 are only offered where the browser has an encoder for them. The website does not make subtitles and does not open files with copy protection.
+
+### On phones
+
+- **Encoder.** Many phones only write H.264 in its simpler profiles, Main or Baseline. Mediabunny asks for High, so `codecs.ts` asks for the best profile there is instead. Before that, FFmpeg did the work on one core, and 12 seconds of video were not finished after three minutes.
+- **Screen.** DROP asks the browser to keep it on while there is work (`awake.ts`), because a phone that turns it off stops the page too. A browser may refuse, for example with a low battery. In Chrome a conversion went on while another app was in front for 25 seconds. A phone may still stop a page that is not in front, so it is best to leave it open.
+- **Choosing files.** The usual file field makes Chrome on Android ask for the camera first, and then hides the names of videos and photos. `lib/pick.ts` opens Chrome's newer picker, which does neither.
+- **Files on iPhones.** Safari there takes `audio/*` for videos, and greys out files of a kind that iOS does not know, MKV, WMA and CAF among them, even when the page names the ending. `lib/pick.ts` therefore lets everything be chosen there, except on the pages for pictures.
+- **Large photos.** Safari on iPhones before iOS 18 leaves pictures of more than 16 megapixels empty and does not say so. DROP notices and suggests a smaller width. Chrome opens very large JPEGs smaller when a phone has little memory, for example 48 megapixels as 37 with 4 GB. DROP says so under the finished file. Safari only draws when the result is asked for, and loses a very large picture when drawing and writing it takes too long. DROP therefore makes it draw first. In case a picture is lost all the same, DROP compares the width and height of every JPG and PNG it writes with what they should be, and refuses such a file.
+- **Large files** are read and written in pieces. A video of 1 GB became an MP3 in a tab that used about 370 MB of memory.
+
+The tests for phones are `web/phone/android.mjs` and `web/phone/iphone/`. The workflows "Website on Android" and "Website on iPhone" start a phone on one of GitHub's machines, use the website and play every file that arrives. They are started by hand, for this website or another address. Such phones have no video chip of their own, so their speed says nothing about a real one.
 
 ## Links to DROP on the same computer
 

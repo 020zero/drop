@@ -4,7 +4,7 @@ import { convert, frameAt, peek, readMedia, videoCodecs } from "./codecs";
 import { audioArgs, bridgeArgs, gifArgs, missing, videoArgs, withFfmpeg } from "./ffmpeg";
 import { find, SHORT, type Found, type Item } from "./links";
 import { download, Failed, get, headOf, sniff, whole } from "./net";
-import { gifTiming, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
+import { gifTiming, jpegSize, openPicture, pictureType, thumbnail, writePicture } from "./pictures";
 import { belowTarget, factsFromLog, Refused, safeName, shortSide, targetRates, lengthOf, planVideo, type Answer, type Ask, type Facts, type Got, type Made, type Progress, type Read } from "./plan";
 import { zip } from "./zip";
 
@@ -164,8 +164,11 @@ async function picture(ask: Making): Promise<Made> {
   const { file, facts, options } = ask;
   let source: ImageBitmap | OffscreenCanvas;
   let name = safeName(ask.name);
-  if (facts.reader === "picture") source = await openPicture(file, facts.vcodec);
-  else if (!facts.vcodec) { // the cover art of a recording
+  let real: [number, number] | null = null;
+  if (facts.reader === "picture") {
+    source = await openPicture(file, facts.vcodec);
+    if (facts.vcodec === "jpg") real = jpegSize(new Uint8Array(await file.slice(0, 1024 * 1024).arrayBuffer()));
+  } else if (!facts.vcodec) { // the cover art of a recording
     const cover = (await readMedia(file))?.tags.images?.[0];
     if (!cover) throw new Refused("This recording has no cover art.");
     source = await openPicture(new Blob([cover.data as Uint8Array<ArrayBuffer>], { type: cover.mimeType }), null);
@@ -177,10 +180,16 @@ async function picture(ask: Making): Promise<Made> {
       .catch(async () => createImageBitmap(await withFfmpeg(file, report, (run) => run(["-ss", at.toFixed(3), "-i", "/in/source", "-map", "0:V:0", "-frames:v", "1", "-f", "image2"], "/frame.png")!)));
     name += ` at ${Number(at.toFixed(1))}s`;
   }
-  const { blob, canvas, ext } = await writePicture(source, options);
+  const opened = { width: source.width, height: source.height };
+  const { blob, written, width: saved, ext } = await writePicture(source, options);
   const lossless = (options.image_quality ?? 90) >= 100;
-  const done = blob ?? await withFfmpeg(await canvas.convertToBlob({ type: "image/png" }), report, (run) => run(["-i", "/in/source", "-c:v", "libwebp", ...(lossless ? ["-lossless", "1"] : ["-quality", String(options.image_quality ?? 90)]), "-f", "webp"], "/out.webp")!);
-  return { files: [{ name: `${name}.${ext}`, blob: done, kind: "media" }], warnings: [] };
+  const done = written ? blob : await withFfmpeg(blob, report, (run) => run(["-i", "/in/source", "-c:v", "libwebp", ...(lossless ? ["-lossless", "1"] : ["-quality", String(options.image_quality ?? 90)]), "-f", "webp"], "/out.webp")!);
+  const warnings: string[] = [];
+  if (real && saved === opened.width && real[0] * real[1] > opened.width * opened.height * 1.01) {
+    const [width, height] = real[0] > real[1] === opened.width > opened.height ? real : [real[1], real[0]]; // a photo can be stored turned
+    warnings.push(`To save memory, this browser opened the photo smaller: ${opened.width} × ${opened.height} instead of ${width} × ${height}.`);
+  }
+  return { files: [{ name: `${name}.${ext}`, blob: done, kind: "media" }], warnings };
 }
 
 /** What players accept as a cover. */

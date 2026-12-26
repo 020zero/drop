@@ -1,4 +1,5 @@
 import type { Draft } from "./outputs";
+import { MEDIA, SOUND, VIDEO } from "./pick";
 
 /** The website's pages. Each one is the same tool, set up for one task, and says only what that task really does. */
 export interface Tool {
@@ -18,9 +19,8 @@ export interface Tool {
   notes: { question: string; answer: string }[];
 }
 
-const VIDEO = "video/*,.mkv,.avi,.flv,.wmv,.ts";
 const MANY = { question: "Can I convert several at once?", answer: "Yes. Choose or drop them together. Each one is saved as a file of its own." };
-const SOUND = "audio/*,video/*,.flac,.opus,.mkv";
+const HEARD = `${SOUND},${VIDEO}`; // a video has sound too
 const PRIVATE = { question: "Is my file uploaded?", answer: "No. The page reads the file on your device and converts it there. After it has loaded you can even disconnect from the internet." };
 const LIMIT = { question: "Is there a size limit?", answer: "Not one that DROP sets. Results are written to your disk space instead of memory where the browser allows it. Very long videos still take a while, and older phones may stop earlier." };
 
@@ -38,7 +38,7 @@ export const TOOLS: Tool[] = [
   {
     slug: "audio-converter", name: "Audio converter", title: "Online Audio Converter: MP3, M4A, WAV, FLAC, OPUS | DROP",
     description: "Convert audio between MP3, M4A, AAC, OPUS, FLAC and WAV in your browser. Free and open source, with no upload, no ads and no account.",
-    heading: "Audio converter", lead: "Change audio to MP3, M4A, AAC, OPUS, FLAC or WAV.", accept: SOUND, preset: { mode: "audio", format: "mp3" },
+    heading: "Audio converter", lead: "Change audio to MP3, M4A, AAC, OPUS, FLAC or WAV.", accept: HEARD, preset: { mode: "audio", format: "mp3" },
     notes: [PRIVATE,
       { question: "Which format should I choose?", answer: "MP3 plays everywhere. OPUS is the smallest for its quality. FLAC and WAV keep every detail of the source, but cannot bring back what an MP3 already lost." },
       { question: "Are the title and cover kept?", answer: "Yes, where the new format can hold them. AAC files have no place for either, and WAV has none for a cover." },
@@ -73,7 +73,7 @@ export const TOOLS: Tool[] = [
   {
     slug: "audio-trimmer", name: "Audio trimmer", title: "MP3 Cutter and Audio Trimmer, Free and No Upload | DROP",
     description: "Cut MP3, M4A, WAV, FLAC and other audio in your browser and save it in any format. Free, no upload, no ads, no account.",
-    heading: "Audio trimmer", lead: "Cut a song, recording or voice message to length.", accept: SOUND, preset: { mode: "audio", format: "mp3", preciseTrim: true }, watch: true,
+    heading: "Audio trimmer", lead: "Cut a song, recording or voice message to length.", accept: HEARD, preset: { mode: "audio", format: "mp3", preciseTrim: true }, watch: true,
     notes: [PRIVATE,
       { question: "Can I cut without losing quality?", answer: "Yes. Choose Original audio as the format. The sound is then copied, and the cut can be off by up to a quarter of a second." },
       { question: "Can I even out the volume?", answer: "Yes, under More options. That needs an extra 32 MB converter, which loads once." }],
@@ -195,7 +195,7 @@ const PLACES: Tool[] = [
   {
     slug: "internet-archive-downloader", name: "Internet Archive", title: "Internet Archive Downloader: Albums as MP3 or FLAC | DROP",
     description: "Save concerts, albums, films and recordings from archive.org. Pick the tracks and get MP3, FLAC or MP4 in one ZIP, with no ads and no account.",
-    heading: "Internet Archive downloader", lead: "Paste a link from archive.org, pick the tracks, and get them in the format you want.", accept: SOUND, preset: { mode: "audio", format: "mp3" },
+    heading: "Internet Archive downloader", lead: "Paste a link from archive.org, pick the tracks, and get them in the format you want.", accept: HEARD, preset: { mode: "audio", format: "mp3" },
     notes: [
       { question: "Which formats can I get?", answer: "MP3, M4A, OPUS, FLAC and WAV, or the original. If the Archive already has a good MP3, DROP takes that one, because converting it again would only cost quality." },
       { question: "How do I get a whole concert?", answer: "Paste the link of its page, the one with /details/ in it. All tracks are selected. They arrive in one ZIP, numbered and with their titles." },
@@ -205,7 +205,7 @@ const PLACES: Tool[] = [
   {
     slug: "wikimedia-commons-downloader", name: "Wikimedia Commons", title: "Wikimedia Commons Downloader: Files and Categories | DROP",
     description: "Save pictures, video and sound from Wikimedia Commons, one file or a category as a ZIP, and convert WEBM to MP4 or OGG to MP3 on the way. No ads.",
-    heading: "Wikimedia Commons downloader", lead: "Paste a file or a category. Get the original, or a format your programs can open.", accept: "image/*,video/*,audio/*", preset: { mode: "image", format: "original" },
+    heading: "Wikimedia Commons downloader", lead: "Paste a file or a category. Get the original, or a format your programs can open.", accept: MEDIA, preset: { mode: "image", format: "original" },
     notes: [
       { question: "Can I save a whole category?", answer: "Up to 60 files of it at once, as one ZIP. Files in its subcategories are not included." },
       { question: "Why convert at all?", answer: "Commons only keeps open formats, so its videos are WEBM or OGV and its sounds are often OGG. Many phones and editors want MP4 and MP3 instead." },

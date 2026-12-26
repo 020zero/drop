@@ -12,10 +12,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Website: the copy for use without internet is a third smaller and is stored after the page is ready. With a data saver on, it is only stored once you use DROP.
 - Website: lines no longer move when the fonts arrive.
+- Website: DROP asks phones to keep the screen on while files are converted, and small links are easier to touch.
+- Website: Chrome on Android opens its newer file picker. It does not ask for the camera first, and files keep their names.
 
 ### Fixed
 
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
+- The preview of a link no longer disappears when the same link is pasted again.
+- Facebook videos saved as MP4 are H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
+- Some YouTube Shorts arrived as AV1 because that version is a few lines larger than the H.264 one. They count as the same size now.
+- A shared Facebook link that only opens for signed-in accounts now says so.
+- Website: many phones only write H.264 in a simpler profile. DROP now uses it, where it fell back to the slow converter before.
+- Website: iPhones greyed out songs, MKV videos and some other files in their list, so those could not be converted there. They can be chosen now.
+- Website: the text in the field fits on narrow phones.
+- Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
+- Website: Chrome on phones with little memory opens very large photos smaller. DROP now says so.
+- Website: a slow iPhone could turn a photo of 48 megapixels into a single black dot. DROP now lets Safari finish drawing first, and never saves a picture that the browser lost.
 - Website: the finished size is now checked for old formats such as AVI and WMV too. If it came out above the target, DROP tries again with less data.
 
 ## [1.1.0] - 2026-12-24

@@ -42,7 +42,20 @@ export async function openPicture(file: Blob, type: string | null): Promise<Imag
   }
 }
 
+/** Width and height as a JPEG file states them. Chrome opens a large one smaller on a phone with little memory, and does not say so. */
+export function jpegSize(data: Uint8Array): [number, number] | null {
+  for (let at = 2; at + 8 < data.length && data[at] === 0xff; at += 2 + data[at + 2] * 256 + data[at + 3]) {
+    while (data[at + 1] === 0xff) at += 1; // a part may be preceded by any number of these
+    const kind = data[at + 1];
+    if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) return [data[at + 7] * 256 + data[at + 8], data[at + 5] * 256 + data[at + 6]];
+  }
+  return null;
+}
+
 type Drawable = ImageBitmap | OffscreenCanvas;
+const TOO_LARGE = "This picture is too large for this browser. A smaller width under More options helps.";
+/** From this many pixels on, some phones need care. */
+const LARGE = 4096 * 4096;
 
 export function draw(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   let current: Drawable = source;
@@ -54,7 +67,13 @@ export function draw(source: Drawable, width: number, height: number, background
 function paint(source: Drawable, width: number, height: number, background?: string): OffscreenCanvas {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Refused("This picture is too large for this browser.");
+  if (context && width * height > LARGE) {
+    // iPhones before iOS 18 stay silent about a picture that is too large for them, and leave it empty.
+    context.fillRect(0, 0, 1, 1);
+    if (!context.getImageData(0, 0, 1, 1).data[3]) throw new Refused(TOO_LARGE);
+    context.clearRect(0, 0, 1, 1);
+  }
+  if (!context) throw new Refused(TOO_LARGE);
   if (background) { context.fillStyle = background; context.fillRect(0, 0, width, height); }
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, width, height);
@@ -63,13 +82,30 @@ function paint(source: Drawable, width: number, height: number, background?: str
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
-/** null when this browser cannot write the format, as Safari with WEBP. */
-export async function writePicture(source: Drawable, options: JobOptions): Promise<{ blob: Blob | null; canvas: OffscreenCanvas; ext: string }> {
+/** Width and height of a picture that was just written. */
+async function sizeOf(blob: Blob): Promise<[number, number] | null> {
+  const head = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
+  if (blob.type === TYPES.jpg) return jpegSize(head);
+  if (blob.type !== TYPES.png) return null;
+  const number = new DataView(head.buffer);
+  return [number.getUint32(16), number.getUint32(20)];
+}
+
+/** The picture is a PNG when this browser cannot write the format, as Safari with WEBP. The source is not needed any more afterwards. */
+export async function writePicture(source: Drawable, options: JobOptions): Promise<{ blob: Blob; written: boolean; width: number; ext: string }> {
   const ext = options.container === "original" ? "png" : options.container;
   const { width, height } = pictureSize(source.width, source.height, options);
   const canvas = draw(source, width, height, ext === "jpg" ? "#fff" : undefined); // JPG has no transparency
-  const blob = await canvas.convertToBlob({ type: TYPES[ext], quality: (options.image_quality ?? 90) / 100 });
-  return { blob: blob.type === TYPES[ext] ? blob : null, canvas, ext };
+  if ("close" in source) source.close(); // a large photo takes 200 MB, and writing needs some too
+  // Safari only draws when the result is asked for. On a slow device, drawing and writing a very large picture in one go
+  // takes longer than it waits, and the picture is lost. Reading one pixel makes it draw first.
+  if (width * height > LARGE) canvas.getContext("2d")!.getImageData(0, 0, 1, 1);
+  const blob = await canvas.convertToBlob({ type: TYPES[ext], quality: (options.image_quality ?? 90) / 100 })
+    .catch((error) => { throw error.name === "EncodingError" ? new Refused(TOO_LARGE) : error; });
+  // A browser that lost a very large picture hands out a single black dot instead, and does not say so.
+  const size = await sizeOf(blob);
+  if (size && (size[0] !== width || size[1] !== height)) throw new Refused(TOO_LARGE);
+  return { blob, written: blob.type === TYPES[ext], width, ext };
 }
 
 export async function thumbnail(source: Drawable): Promise<Blob> {

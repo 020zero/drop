@@ -110,7 +110,8 @@ def pick_video(formats: list[Format], height: int | None = None, container: str 
             within = [f for f in candidates if (quality(f) or 0) == lowest]
         candidates = within
     top = max(quality(f) or 0 for f in candidates)
-    candidates = [f for f in candidates if (quality(f) or 0) == top]
+    # YouTube cuts some Shorts twice, as 854 × 470 and as 872 × 480. What plays in more places matters more than ten lines.
+    candidates = [f for f in candidates if (quality(f) or 0) >= top * 0.97]
     order = _VIDEO_PREFERENCE.get(container, _VIDEO_PREFERENCE["mp4"])
     if codec:
         order = (codec, *(c for c in order if c != codec))
@@ -119,6 +120,7 @@ def pick_video(formats: list[Format], height: int | None = None, container: str 
         return (
             (f.get("dynamic_range") or "SDR") == "SDR",
             _rank(codec_family(f.get("vcodec")), order),
+            quality(f) or 0,
             f.get("fps") or 0,
             _direct(f),
             f.get("tbr") or f.get("vbr") or 0,
