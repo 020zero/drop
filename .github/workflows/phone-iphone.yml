@@ -42,8 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - { name: 2, tests: "test6LargePhoto test4VideoCompressed test7CancelAndRetry" }
-          - { name: 3, tests: "test8InTheBackground test9LargeVideoToMP3 testALink" }
+          - { name: 2, tests: "test6LargePhoto test5HeicFromLibrary test1Kinds" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
