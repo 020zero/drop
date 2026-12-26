@@ -31,7 +31,7 @@ set +e
 for i in $(seq 40); do load=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$load" -lt 8 ] && break; sleep 15; done; echo "$(date +%T) the Mac's load is $load after $i looks"
 for try in 1 2 3; do
   rm -rf "$OUT/run.xcresult"
-  xcodebuild test -project Phone.xcodeproj -scheme Phone -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/run.xcresult" CODE_SIGNING_ALLOWED=NO $(for name in $ONLY; do echo "-only-testing:PhoneTests/PhoneTests/$name"; done) >"$OUT/xcodebuild.log" 2>&1
+  xcodebuild test -project Phone.xcodeproj -scheme Phone -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/run.xcresult" CODE_SIGNING_ALLOWED=NO -test-iterations 3 $(for name in $ONLY; do echo "-only-testing:PhoneTests/PhoneTests/$name"; done) >"$OUT/xcodebuild.log" 2>&1
   code=$?
   grep -q "^Test Case .* started" "$OUT/xcodebuild.log" && break
   echo "the iPhone was not ready yet (try $try)"; sleep 60

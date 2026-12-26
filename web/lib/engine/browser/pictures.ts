@@ -70,10 +70,10 @@ function paint(source: Drawable, width: number, height: number, background?: str
   if (context && width * height > LARGE) {
     // iPhones before iOS 18 stay silent about a picture that is too large for them, and leave it empty.
     context.fillRect(0, 0, 1, 1);
-    if (!context.getImageData(0, 0, 1, 1).data[3]) throw new Refused(TOO_LARGE);
+    if (!context.getImageData(0, 0, 1, 1).data[3]) throw new Refused("TEST the test drawing was empty");
     context.clearRect(0, 0, 1, 1);
   }
-  if (!context) throw new Refused(TOO_LARGE);
+  if (!context) throw new Refused("TEST no context");
   if (background) { context.fillStyle = background; context.fillRect(0, 0, width, height); }
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, width, height);
@@ -99,12 +99,15 @@ export async function writePicture(source: Drawable, options: JobOptions): Promi
   if ("close" in source) source.close(); // a large photo takes 200 MB, and writing needs some too
   // Safari only draws when the result is asked for. On a slow device, drawing and writing a very large picture in one go
   // takes longer than it waits, and the picture is lost. Reading one pixel makes it draw first.
+  const t0 = performance.now();
   if (width * height > LARGE) canvas.getContext("2d")!.getImageData(0, 0, 1, 1);
+  const t1 = performance.now();
   const blob = await canvas.convertToBlob({ type: TYPES[ext], quality: (options.image_quality ?? 90) / 100 })
-    .catch((error) => { throw error.name === "EncodingError" ? new Refused(TOO_LARGE) : error; });
+    .catch((error) => { throw new Refused(`TEST write ${error.name} ${error.message}: read ${Math.round(t1 - t0)} ms, write ${Math.round(performance.now() - t1)} ms`); });
+  console.log("times", t1 - t0, performance.now() - t1);
   // A browser that lost a very large picture hands out a single black dot instead, and does not say so.
   const size = await sizeOf(blob);
-  if (size && (size[0] !== width || size[1] !== height)) throw new Refused(TOO_LARGE);
+  if (size && (size[0] !== width || size[1] !== height)) throw new Refused(`TEST size ${size}: read ${Math.round(t1 - t0)} ms, write ${Math.round(performance.now() - t1)} ms`);
   return { blob, written: blob.type === TYPES[ext], width, ext };
 }
 
