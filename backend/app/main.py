@@ -145,8 +145,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Content-Security-Policy"] = page_csp() if is_page and not api else _API_CSP
         if api:
             response.headers.setdefault("Cache-Control", "no-store")
-        elif settings.public and is_page:
-            # Set with the page, so every request the page makes already carries it.
+        if settings.public and (is_page and not api or request.url.path == "/api/health"):
+            # Set with the page, so every request the page makes already carries it. The website is served from elsewhere and asks for its health first.
             token = request.cookies.get(_COOKIE, "")
             response.set_cookie(_COOKIE, token if _TOKEN.match(token) else secrets.token_urlsafe(32), max_age=30 * 86400,
                                 httponly=True, samesite="lax", secure=name not in ("localhost", "127.0.0.1"))

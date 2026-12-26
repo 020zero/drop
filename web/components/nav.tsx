@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { WEB } from "@/lib/hosted";
+import { HOSTED, SERVER, WEB } from "@/lib/hosted";
 import { useStatus } from "@/lib/queue";
 
 const LINKS = WEB ? [
@@ -47,7 +47,7 @@ export function Nav() {
       </nav>
       {!online && (
         <p role="alert" className="border-t border-line bg-surface px-4 py-3 text-center text-sm text-error">
-          Lost contact with DROP. Start it again with start.bat and this page will reconnect.
+          {SERVER ? "The server for links cannot be reached. Files from this device still work." : HOSTED ? "Lost contact with DROP. This page will reconnect." : "Lost contact with DROP. Start it again with start.bat and this page will reconnect."}
         </p>
       )}
     </header>

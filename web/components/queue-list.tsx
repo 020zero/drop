@@ -14,6 +14,7 @@ export function QueueList() {
   const [error, setError] = useState<string | null>(null);
   if (!jobs.length) return null;
   const finished = jobs.length - active;
+  const hosted = !WEB || jobs.some((job) => !job.id.startsWith("local-")); // some of these are on a server
   return (
     <section aria-labelledby="queue-title" className="mx-auto w-full max-w-[760px] animate-enter pt-16">
       <div className="flex flex-wrap items-center justify-between gap-x-6 border-b border-line pb-2">
@@ -27,8 +28,8 @@ export function QueueList() {
       </div>
       {error && <p role="alert" className="pt-3 text-sm text-error">{error}</p>}
       <ul>{[...jobs].reverse().map((job) => <JobRow key={job.key ?? job.id} job={job} />)}</ul>
-      {WEB && !health && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay in this tab until you close it.</p>}
-      {health && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay here for {health.limits.retention_hours === 1 ? "an hour" : `${health.limits.retention_hours} hours`}, then DROP deletes its copy. Saved files are yours to keep.</p>}
+      {WEB && !hosted && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay in this tab until you close it.</p>}
+      {health && hosted && <p className="border-t border-line pt-4 text-[13px] text-muted">Files stay here for {health.limits.retention_hours === 1 ? "an hour" : `${health.limits.retention_hours} hours`}, then DROP deletes its copy. Saved files are yours to keep.</p>}
     </section>
   );
 }

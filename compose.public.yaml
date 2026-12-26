@@ -2,9 +2,7 @@
 #   docker compose -f compose.public.yaml up -d --build
 services:
   drop:
-    build:
-      context: .
-      args: { NEXT_PUBLIC_DROP_HOSTED: "1" }
+    build: { context: ., args: { NEXT_PUBLIC_DROP_HOSTED: "1" } }
     image: drop:public
     # Only the web server below can reach it.
     ports: ["127.0.0.1:8000:8000"]
@@ -28,7 +26,9 @@ services:
       options: { max-size: 10m, max-file: "3" }
 
   web:
-    image: caddy:2
+    # The website, and the way to /api on the same address
+    build: { context: ., target: website }
+    image: drop:website
     # Sees visitors' real addresses, which the limits depend on.
     network_mode: host
     environment:

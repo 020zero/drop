@@ -18,7 +18,7 @@ export function Footer() {
           {contact && <> <a className={LINK} href={contact}>Report a problem</a></>}
         </p>
         <p className="meta min-h-5">
-          {health && [`yt-dlp ${health.versions.yt_dlp}`, health.versions.ffmpeg ? `ffmpeg ${health.versions.ffmpeg}` : "ffmpeg missing"].join("\u2003")}
+          {!WEB && health && [`yt-dlp ${health.versions.yt_dlp}`, health.versions.ffmpeg ? `ffmpeg ${health.versions.ffmpeg}` : "ffmpeg missing"].join("\u2003")}
         </p>
       </div>
     </footer>

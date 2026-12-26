@@ -55,7 +55,8 @@ for (const name of ["social.png", "icon-180.png", "icon-192.png", "icon-512.png"
  * GitHub Pages cannot send security headers, so the policy sits in the page. connect-src is the important part:
  * the page can only talk to its own address, and that only serves files.
  */
-const api = process.env.NEXT_PUBLIC_DROP_API ? ` ${new URL(process.env.NEXT_PUBLIC_DROP_API).origin}` : "";
+const server = process.env.NEXT_PUBLIC_DROP_API; // "same" for one behind the same address
+const api = server && server !== "same" ? ` ${new URL(server).origin}` : "";
 const pages = files().filter((name) => name.endsWith(".html"));
 for (const name of pages) {
   const html = text(name);

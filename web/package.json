@@ -9,7 +9,8 @@
     "build:site": "node site/build.mjs",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:site": "playwright test --config playwright.site.config.ts"
+    "test:site": "playwright test --config playwright.site.config.ts",
+    "test:hybrid": "playwright test --config playwright.hybrid.config.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",
