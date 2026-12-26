@@ -218,9 +218,8 @@ const CASES = {
       for (; awake === "Awake" && seconds < 32; seconds += 2) {
         await wait(2000);
         const now = /mWakefulness=(\w+)/.exec(shell("dumpsys power | grep mWakefulness="))?.[1];
-        if (now !== "Awake") await wait(3000);
-        if (saved().length > before.length) break; // with the work done, the screen may go off
-        awake = now;
+        if (!await page.getByRole("button", { name: /^Cancel/ }).count()) break; // with the work done, the screen may go off
+        awake = now; // the work was still going on after this look
       }
       console.log(`   after ${seconds} s without a touch the phone is ${awake}; ${await rowText()}`);
       if (awake === "Awake" && seconds < 20) console.log("   the conversion was over before the screen could go off, so this says nothing about the screen");
