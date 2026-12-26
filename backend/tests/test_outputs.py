@@ -166,6 +166,9 @@ def test_thumbnail_original_and_frame_are_different_things(drop, site, site_dir)
 def test_resolution_is_a_limit(drop, site):
     _, (path,) = drop.run({"url": f"{site}/master.m3u8"}, mode="video", container="mp4", height=360)
     assert inspect(path).height == 240
+    # A plain file does not say how large its picture is before it is here, and nothing smaller is on offer.
+    _, (path,) = drop.run({"url": f"{site}/clip.mp4"}, mode="video", container="mp4", height=360)
+    assert inspect(path).height == 360 and "[360p]" in path.name
 
 
 def test_a_rebuilt_interface_keeps_working(tmp_path):
