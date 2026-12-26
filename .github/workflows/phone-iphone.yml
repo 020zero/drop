@@ -35,7 +35,7 @@ jobs:
   iphone:
     name: Safari on iPhone (part ${{ matrix.part.name }})
     needs: files
-    runs-on: macos-15-intel # free ones of the newer kind are often not to be had for hours
+    runs-on: macos-15-intel # GitHub often has none of its ARM Macs left, and a simulated iPhone starts faster here than on macos-26-intel
     timeout-minutes: 75
     strategy:
       fail-fast: false

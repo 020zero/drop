@@ -139,6 +139,26 @@ for (const format of ["JPG", "PNG"]) {
   });
 }
 
+/** Safari on a slow iPhone: it draws only when the result is asked for, and gives up when it has to write a large one in the same go. */
+const DRAWS_LATER = `{ const { convertToBlob } = OffscreenCanvas.prototype, { drawImage, getImageData } = OffscreenCanvasRenderingContext2D.prototype, waiting = new WeakSet();
+  OffscreenCanvasRenderingContext2D.prototype.drawImage = function (...all) { waiting.add(this.canvas); return drawImage.apply(this, all); };
+  OffscreenCanvasRenderingContext2D.prototype.getImageData = function (...all) { waiting.delete(this.canvas); return getImageData.apply(this, all); };
+  OffscreenCanvas.prototype.convertToBlob = function (options) { return this.width > 4096 && waiting.has(this) ? Promise.reject(new DOMException("The encoding operation failed.", "EncodingError")) : convertToBlob.call(this, options); }; }`;
+
+test("a large photo is drawn before it is written", async ({ page, context }) => {
+  await pretend(context, DRAWS_LATER);
+  await add(page, "image-converter/", "photo24.jpg");
+  expect(stream((await save(page)).path, "video")).toMatchObject({ width: 5712, height: 4284 });
+});
+
+test("a picture that the browser cannot write is refused in plain words", async ({ page, context }) => {
+  await pretend(context, `{ const { convertToBlob } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.convertToBlob = function (options) { return this.width > 4096 ? Promise.reject(new DOMException("The encoding operation failed.", "EncodingError")) : convertToBlob.call(this, options); }; }`);
+  await add(page, "image-converter/", "photo24.jpg");
+  await page.locator("form button[type=submit]").click();
+  await expect(page.getByText("This picture is too large for this browser. A smaller width under More options helps.")).toBeVisible({ timeout: 20_000 });
+});
+
 /** Chrome on a phone with little memory: a large photo is opened at seven eighths of its size. */
 const LITTLE_MEMORY = `{ const open = createImageBitmap;
   self.createImageBitmap = async (source, ...rest) => { const full = await open(source, ...rest); return source instanceof Blob && full.width > 4000 ? open(full, { resizeWidth: Math.round(full.width * 7 / 8), resizeHeight: Math.round(full.height * 7 / 8) }) : full; }; }`;
