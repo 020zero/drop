@@ -182,7 +182,7 @@ def test_titles_and_login_pages():
 
 
 @pytest.mark.parametrize("link,code", [("https://www.facebook.com/share/r/15JaCNTNva/", "login_required"), ("https://fb.watch/9WktuN9j-z/", "login_required"),
-                                       ("https://t.co/abc", "unsupported")])
+                                       ("https://t.co/abc", "unsupported"), ("https://pin.it/abc", "unsupported")])
 def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypatch, link, code):
     from io import BytesIO
 
@@ -191,8 +191,8 @@ def test_a_shared_link_that_leads_nowhere_without_an_account(tmp_path, monkeypat
     from yt_dlp.networking.exceptions import HTTPError
 
     def answer(request):  # the one shows a login page, the other sends visitors to it in circles
-        if "fb.watch" in link:
-            raise HTTPError(Response(BytesIO(), f"https://www.fb.watch/login/?next={link}", {}, 302), redirect_loop=True)
+        if "fb.watch" in link or "pin.it" in link:
+            raise HTTPError(Response(BytesIO(), f"{link}/login/?next={link}", {}, 302), redirect_loop=True)
         return Response(BytesIO(), link, {})
     def nothing(url): raise DropError(*explain(f"Unsupported URL: {url}"))
 
