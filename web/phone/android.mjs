@@ -234,6 +234,44 @@ const CASES = {
   "Bluesky link to MP4": async () => { await open(); await page.getByRole("textbox").fill("https://bsky.app/profile/blender.org/post/3n2lt5lsynl2b"); await page.getByRole("button", { name: "Video", exact: true }).waitFor(); shot("link-ready"); return go(); },
   "YouTube link": async () => { await open(); await page.getByRole("textbox").fill("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await wait(2500); shot("youtube"); console.log("   the page says:", (await page.locator("form").innerText()).replace(/\s+/g, " ").slice(0, 300)); },
 };
+const SMALL = "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"; // Sintel, (c) Blender Foundation, CC BY 3.0
+const read = async (link) => {
+  await open(); await page.getByRole("textbox").fill(link);
+  const said = page.locator("form [role=alert]");
+  await page.locator("form .meta").first().or(said).waitFor({ timeout: 90_000 });
+  if (await said.isVisible()) throw new Error(`the page says: ${await said.innerText()}`);
+};
+/** Plays the server's file in this Chrome for a moment. */
+const plays = async () => console.log("   plays here:", JSON.stringify(await page.evaluate(async () => {
+  const { jobs } = await (await fetch("/api/jobs")).json(), job = jobs.at(-1);
+  const player = document.createElement("video"); player.muted = true;
+  player.src = URL.createObjectURL(await (await fetch(`/api/jobs/${job.id}/files/0`)).blob());
+  await player.play(); await new Promise((done) => setTimeout(done, 3000));
+  return { name: job.files[0].name, second: player.currentTime, of: player.duration, width: player.videoWidth, height: player.videoHeight, error: player.error?.message ?? null };
+})));
+/** With SERVER=1 instead of the others: the website with a DROP server behind the same address. */
+const LINKS = {
+  "link to MP4": async () => { await read(SMALL); await choose({ mode: "Video", format: "MP4" }); shot("link-ready"); const done = await go(); await plays(); return done; },
+  "link to MP3": async () => { await read(SMALL); await choose({ mode: "Audio", format: "MP3" }); shot("link-mp3"); const done = await go(); await plays(); return done; },
+  "link, cancelled and retried": async () => {
+    await read(SMALL.replace("480p", "720p")); await choose({ mode: "Video", format: "WEBM", quality: "Up to 360p" });
+    const before = saved(), seen = [];
+    await submit();
+    await page.getByRole("button", { name: /^Cancel / }).waitFor();
+    for (let i = 0; i < 40 && new Set(seen).size < 3; i++) { const now = await page.locator("li [role=progressbar]").first().getAttribute("aria-valuenow", { timeout: 2000 }).catch(() => null); if (now) seen.push(now); await wait(300); }
+    console.log("   progress seen:", [...new Set(seen)].join(", ")); shot("progress");
+    await touch(page.getByRole("button", { name: /^Cancel / })); await page.getByRole("button", { name: /^Retry / }).waitFor();
+    console.log("   after Cancel:", await rowText()); await wait(2500);
+    if (saved().length !== before.length) throw new Error("a cancelled download still saved a file");
+    await touch(page.getByRole("button", { name: /^Retry / }));
+    const done = await finish(before, 300_000);
+    return { ...done, checked: done.files.map(inspect) };
+  },
+  "own video to MP3, without the server": async () => { const sent = []; page.on("request", (r) => r.url().includes("/api/") && r.method() !== "GET" && sent.push(r.url())); await open(); await pick("phone.mp4"); await page.getByRole("button", { name: "Audio", exact: true }).waitFor(); await choose({ mode: "Audio", format: "MP3" }); const done = await go(); if (sent.length) throw new Error(`sent ${sent}`); console.log("   nothing was sent to the server"); return done; },
+  "YouTube video": async () => { await read("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await choose({ mode: "Audio", format: "MP3" }); return go(); },
+  "YouTube Short": async () => { await read("https://www.youtube.com/shorts/MT8tg5b3b8E"); await choose({ mode: "Video", format: "MP4" }); return go(); },
+  "Instagram Reel": async () => { await read("https://www.instagram.com/reel/DhDcixoBYKn/"); await choose({ mode: "Video", format: "MP4" }); return go(); },
+};
 async function go(within) {
   const before = saved();
   const pressed = Date.now();
@@ -250,7 +288,7 @@ console.log("offers files:", [...shell("cmd package query-activities --brief -a 
 console.log(readdirSync(media).join(", "), "|", shell("getprop ro.build.version.release").trim(), "|", shell("dumpsys package com.android.chrome | grep versionName | head -1").trim());
 let bad = 0;
 const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
-for (const [index, [name, work]] of Object.entries(CASES).entries()) {
+for (const [index, [name, work]] of Object.entries(process.env.SERVER ? LINKS : CASES).entries()) {
   if (index % parts !== part - 1) continue;
   if (!name.toLowerCase().includes(only.toLowerCase())) continue;
   said.length = 0;

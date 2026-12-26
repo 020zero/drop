@@ -248,6 +248,43 @@ final class PhoneTests: XCTestCase {
         waitForChoices(); shot("read"); begin(); finish(within: 120)
     }
 
+    // -- the website with a DROP server behind the same address
+
+    private let small = "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4" // Sintel, (c) Blender Foundation, CC BY 3.0
+
+    private func enter(_ link: String) {
+        open()
+        let field = web.textViews.firstMatch
+        field.tap(); field.typeText(link)
+        for _ in 0..<60 where !(field.value as? String ?? "").contains(link) { sleep(1) } // a slow Mac is still typing
+        if let done = first([safari.toolbars.buttons["Done"], safari.buttons["Done"]], within: 5) { done.tap(); sleep(2) }
+    }
+    private func save(_ link: String, as mode: String, _ format: String, _ quality: String? = nil) {
+        enter(link)
+        let start = Date(), read = web.buttons["Clear"], again = web.buttons["Try again"]
+        while !read.exists && !again.exists && Date().timeIntervalSince(start) < 150 { usleep(400_000) }
+        say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
+        if !read.exists { shot("not-read"); return XCTFail("the link was not read") }
+        control(mode).tap(); choose("Format", format)
+        if let quality { choose("Quality", quality) }
+        shot("ready"); begin()
+    }
+    func testSLinkToMP4() { save(small, as: "Video", "MP4"); finish(within: 240) }
+    func testSLinkToMP3() { save(small, as: "Audio", "MP3"); finish(within: 240) }
+    func testSCancelAndRetry() {
+        save(small.replacingOccurrences(of: "480p", with: "1080p"), as: "Video", "WEBM", "Up to 360p")
+        let cancel = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cancel'")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 20))
+        for _ in 1...4 { say("progress: \(words().suffix(220))"); usleep(700_000) }
+        shot("progress"); cancel.tap()
+        let retry = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retry'")).firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 20)); shot("cancelled"); sleep(3)
+        XCTAssertFalse(safari.buttons["Download"].exists, "a cancelled download was saved")
+        retry.tap(); sleep(2); finish(within: 420)
+    }
+    func testSYouTubeShort() { save("https://www.youtube.com/shorts/MT8tg5b3b8E", as: "Video", "MP4"); finish(within: 240) }
+    func testSReel() { save("https://www.instagram.com/reel/DhDcixoBYKn/", as: "Video", "MP4"); finish(within: 240) }
+
     func testBYouTube() {
         open()
         let field = web.textViews.firstMatch

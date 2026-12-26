@@ -13,7 +13,7 @@ export default defineConfig({
   workers: 2,
   reporter: [["list"]],
   globalSetup: "./e2e-site/fixtures.ts",
-  use: { baseURL: url, acceptDownloads: true },
+  use: { baseURL: url, acceptDownloads: true, ignoreHTTPSErrors: url.startsWith("https://localhost") }, // Caddy signs that one itself
   projects: [
     { name: "computer", use: { channel: "chrome", viewport: { width: 1280, height: 900 } } },
     { name: "android", use: { ...devices["Pixel 7"], channel: "chrome" } },
