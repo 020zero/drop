@@ -252,8 +252,9 @@ final class PhoneTests: XCTestCase {
 
     private func handOver(_ link: String) {
         var plain = CharacterSet.alphanumerics; plain.insert(charactersIn: "-_.~")
-        open("#link=" + link.addingPercentEncoding(withAllowedCharacters: plain)!)
-        guard let read = first([web.buttons["Read this link"]], within: 40) else { shot("no-hand-over"); outline(web); return XCTFail("the link did not arrive") }
+        XCUIDevice.shared.system.open(URL(string: site + "#link=" + link.addingPercentEncoding(withAllowedCharacters: plain)!)!)
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 90))
+        guard let read = first([web.buttons["Read this link"]], within: 120) else { shot("no-hand-over"); outline(web); return XCTFail("the link did not arrive") }
         read.tap()
     }
 
