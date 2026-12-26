@@ -4,8 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 
+- For your own server: `compose.public.yaml` now serves the website itself with DROP behind the same address. Files stay in the visitor's browser, and only links that a web page may not read go to the server. The website on GitHub Pages stays without a server.
 - Website: pages that start with the right settings for extracting audio without loss, MOV to MP4, compressing a video to a size in MB, WEBP to JPG, PNG to JPG and JPG to PNG.
 
 ### Changed
@@ -17,6 +20,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A size such as "Up to 360p" now also holds for links that do not say how large their video is. Before, the video arrived in its original size.
+- When Instagram or Facebook shows nothing to visitors without an account, DROP says so and no longer blames the post alone.
+- When YouTube refuses to answer, DROP gives the reason and not a general error.
+- On Linux, a conversion ends together with the server. It could go on alone when the server was stopped by force.
+- Public mode: DROP says that it is away when only the web server in front of it answers, and the page reconnects by itself, also after its cookie was deleted.
 - Compressing to a target size no longer makes a small video larger. One that is already below it is saved without compressing it, and what has to be converted or cut gets no more data than it had.
 - The preview of a link no longer disappears when the same link is pasted again.
 - Facebook videos saved as MP4 are H.264, which plays in more places, whenever Facebook has it in the chosen size. Before, some arrived as AV1 or VP9.
@@ -57,6 +65,7 @@ First public release.
 - A public mode in which every browser has its own queue, and scripts for a temporary link through Cloudflare.
 - A portable version for Windows that brings its own Python.
 
-[Unreleased]: https://github.com/020zero/drop/compare/v1.1.0...main
+[Unreleased]: https://github.com/020zero/drop/compare/v1.2.0...main
+[1.2.0]: https://github.com/020zero/drop/releases/tag/v1.2.0
 [1.1.0]: https://github.com/020zero/drop/releases/tag/v1.1.0
 [1.0.0]: https://github.com/020zero/drop/releases/tag/v1.0.0

@@ -1,6 +1,6 @@
 /*
  * Builds the website into web/out-web: npm run build:site
- * DROP_SITE_BASE is the folder it is served from, "/drop" on GitHub Pages and "" on a domain of its own.
+ * DROP_SITE_BASE is the folder it is served from, "/drop" on GitHub Pages and "" on a domain of its own, as with a server.
  */
 import { build } from "esbuild";
 import { execSync } from "node:child_process";
@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const WEB = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = join(WEB, "out-web");
-const BASE = process.env.DROP_SITE_BASE ?? "/drop";
-const SITE = "https://020zero.github.io";
+const BASE = process.env.DROP_SITE_BASE ?? (process.env.NEXT_PUBLIC_DROP_API ? "" : "/drop");
+const SITE = process.env.NEXT_PUBLIC_DROP_SITE || "https://020zero.github.io";
 const CORE = join(WEB, "node_modules/@ffmpeg/core");
 
 /*
@@ -55,7 +55,8 @@ for (const name of ["social.png", "icon-180.png", "icon-192.png", "icon-512.png"
  * GitHub Pages cannot send security headers, so the policy sits in the page. connect-src is the important part:
  * the page can only talk to its own address, and that only serves files.
  */
-const api = process.env.NEXT_PUBLIC_DROP_API ? ` ${new URL(process.env.NEXT_PUBLIC_DROP_API).origin}` : "";
+const server = process.env.NEXT_PUBLIC_DROP_API; // "same" for one behind the same address
+const api = server && server !== "same" ? ` ${new URL(server).origin}` : "";
 const pages = files().filter((name) => name.endsWith(".html"));
 for (const name of pages) {
   const html = text(name);

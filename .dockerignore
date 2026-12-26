@@ -3,6 +3,7 @@
 !backend/run.py
 !backend/app
 !web
+!LICENSE
 **/__pycache__
 web/node_modules
 web/.next

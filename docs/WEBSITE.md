@@ -117,15 +117,24 @@ Letting the website control DROP directly was considered and not built:
 
 `localhost` is allowed from HTTPS pages as a link target, so no certificate has to be installed.
 
-## Connecting a server later
+## With a server behind it
 
-The website does not have to be rebuilt from scratch when a server is affordable:
+The published website has no server. `compose.public.yaml` builds the same website with one: Caddy serves the pages, and passes `/api` on the same address to DROP in public mode. [Hosting](HOSTING.md) says how to start it. The visitor sees the same page and does the same things.
 
-1. Run DROP in public mode as described in [Hosting](HOSTING.md).
-2. Build the website with `NEXT_PUBLIC_DROP_API=https://your-server`. The page then reads links itself, keeps files on the device, and allows that one extra address in its security policy.
-3. Serve both under **one address**, so that `/api` leads to DROP and everything else to the website.
+- **Files** stay in the page, as before.
+- **A link** is read by the page if its site allows that. If not, the page hands it to the server at once, without a question. Several links pasted together all go to the server.
+- **The cookie** that keeps visitors apart comes with the answer to `/api/health`, which the page asks for before anything else, because DROP no longer serves the page itself.
+- **The offline copy** leaves `/api` alone.
 
-This was tested on one computer with a proxy in front of both: a link went through the server and a file stayed in the page. Several links pasted at once all go to the server, because the page has not read them yet. With **two different addresses** it does not work yet. DROP sends no CORS headers, and its visitor cookie is not sent across sites. That has to be designed with care when the time comes. The texts on `/media-downloader/` and `/privacy/` need a new version then, too.
+To try it on one computer:
+
+```powershell
+cd web; $env:NEXT_PUBLIC_DROP_HOSTED='1'; $env:NEXT_PUBLIC_DROP_API='same'; npm run build:site; node site/hybrid.mjs
+```
+
+`npm run test:hybrid` uses it with real links. Which sites answer a server depends on the site and on where the server stands. YouTube, for example, asks machines in data centres to prove that they are human, and DROP does not work around that.
+
+Two different addresses do not work, because DROP sends no CORS headers and its cookie is not sent across sites. So a website with a server has the server's address. The one on GitHub Pages stays as it is, without a server.
 
 ## Publishing
 

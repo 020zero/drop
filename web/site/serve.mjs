@@ -14,6 +14,7 @@ createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
   if (backend && path.startsWith("/api/")) { // a hosted server behind the same address, for the test of the hybrid build
     const forward = ask(`${backend}${request.url}`, { method: request.method, headers: request.headers }, (answer) => { response.writeHead(answer.statusCode, answer.headers); answer.pipe(response); });
+    response.on("close", () => forward.destroy()); // or the server would keep the live progress of closed pages running
     forward.on("error", () => response.writeHead(502).end());
     return void request.pipe(forward);
   }

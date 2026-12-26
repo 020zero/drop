@@ -56,7 +56,14 @@ def test_the_cookie(app, ann):
         assert stranger.request(method, path).status_code == 401, path
     assert stranger.get("/api/jobs", headers={"Cookie": "drop_visitor=' OR 1=1"}).status_code == 401
     assert stranger.get("/api/health").json()["abuse_contact"] == "a@b.example"
-    assert "set-cookie" not in stranger.get("/api/health").headers
+    # The website is served by something else, so it gets its cookie by asking for the server's health. Nothing else hands one out.
+    fresh = TestClient(app, base_url=HOST)
+    assert "set-cookie" not in fresh.get("/api/jobs").headers and "set-cookie" not in fresh.get("/api/platforms").headers
+    header = fresh.get("/api/health").headers["set-cookie"]
+    assert all(part in header for part in ("HttpOnly", "Secure", "SameSite=lax"))
+    token = fresh.cookies["drop_visitor"]
+    assert fresh.get("/api/jobs").json() == {"jobs": []} and fresh.get("/api/health").status_code == 200 and fresh.cookies["drop_visitor"] == token
+    assert "set-cookie" not in fresh.get("/api/health", headers={"Origin": "https://evil.example"}).headers
 
 
 def test_nobody_reaches_someone_elses_download(app, ann, bob, site):

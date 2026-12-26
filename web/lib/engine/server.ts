@@ -6,15 +6,35 @@ const OFFLINE = new ApiError("offline", HOSTED ? "DROP is not responding. Check 
 
 function toError(body: unknown, status: number): ApiError {
   const error = (body as { error?: { code: string; message: string } } | null)?.error;
+  if (!error && status >= 502 && status <= 504) return OFFLINE; // said by what stands in front of DROP
   if (!error && status === 413) return new ApiError("too_large", "This file is too large to send over this connection.");
   return error ? new ApiError(error.code, error.message) : new ApiError("http", `The server answered with an error (${status}).`);
 }
 
-/** DROP's Python server. base is empty when it also serves this page, or the address of a hosted one. */
-export function serverEngine(base = ""): ServerEngine {
+/**
+ * DROP's Python server. base is empty when it has the same address as this page, or the address of a hosted one.
+ * apart says that the page does not come from it. Then the cookie that keeps visitors apart has to be there before anything else is asked.
+ */
+export function serverEngine(base = "", apart = false): ServerEngine {
   const credentials = base ? "include" : "same-origin";
+  let greeting: Promise<unknown> | null = null;
+  let renew: (() => void) | null = null; // live updates belong to one visitor, so a new one needs a new stream
+  const greet = () => (greeting ??= send("/api/health").catch((error) => { greeting = null; throw error; }));
 
+  /** Waits for the greeting, and greets again if the visitor has deleted the cookie since. */
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    if (!apart) return send<T>(path, init);
+    await greet();
+    return send<T>(path, init).catch(async (error) => {
+      if (!(error instanceof ApiError) || error.code !== "no_visitor") throw error;
+      greeting = null;
+      await greet();
+      renew?.();
+      return send<T>(path, init);
+    });
+  }
+
+  async function send<T>(path: string, init?: RequestInit): Promise<T> {
     let response: Response;
     try {
       response = await fetch(base + path, { credentials, ...init });
@@ -51,14 +71,27 @@ export function serverEngine(base = ""): ServerEngine {
     clearHistory: () => request("/api/history", { method: "DELETE" }),
 
     listen: ({ snapshot, change, lost }) => {
-      const source = new EventSource(`${base}/api/events`, { withCredentials: Boolean(base) });
-      source.addEventListener("snapshot", (event) => snapshot((JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[] }).jobs));
-      source.addEventListener("change", (event) => {
-        const { jobs, removed } = JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[]; removed: string[] };
-        change(jobs, removed);
-      });
-      source.onerror = lost; // EventSource reconnects by itself
-      return () => source.close();
+      let source: EventSource | null = null;
+      let again: ReturnType<typeof setTimeout>;
+      let closed = false;
+      const open = () => {
+        if (closed) return;
+        source = new EventSource(`${base}/api/events`, { withCredentials: Boolean(base) });
+        source.addEventListener("snapshot", (event) => snapshot((JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[] }).jobs));
+        source.addEventListener("change", (event) => {
+          const { jobs, removed } = JSON.parse((event as MessageEvent<string>).data) as { jobs: Job[]; removed: string[] };
+          change(jobs, removed);
+        });
+        source.onerror = () => {
+          lost(); // EventSource reconnects by itself, unless the server refused
+          if (apart && source?.readyState === EventSource.CLOSED) { greeting = null; later(); }
+        };
+      };
+      const start = () => greet().then(open, () => { if (!closed) { lost(); later(); } });
+      const later = () => { clearTimeout(again); if (!closed) again = setTimeout(start, 5000); };
+      renew = () => { source?.close(); open(); };
+      if (apart) void start(); else open();
+      return () => { closed = true; renew = null; clearTimeout(again); source?.close(); };
     },
 
     /** XMLHttpRequest, because fetch cannot report upload progress. */

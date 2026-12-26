@@ -10,6 +10,16 @@ ARG NEXT_PUBLIC_DROP_HOSTED=
 ENV NEXT_PUBLIC_DROP_HOSTED=$NEXT_PUBLIC_DROP_HOSTED
 RUN npm run build
 
+# The website that handles files in the visitor's browser and gives links to DROP behind /api. Only compose.public.yaml builds it.
+FROM web AS site
+COPY LICENSE /LICENSE
+ARG NEXT_PUBLIC_DROP_SITE=
+ENV NEXT_PUBLIC_DROP_HOSTED=1 NEXT_PUBLIC_DROP_API=same NEXT_PUBLIC_DROP_SITE=$NEXT_PUBLIC_DROP_SITE
+RUN npm run build:site
+
+FROM caddy:2 AS website
+COPY --from=site /web/out-web /srv
+
 FROM python:3.12-slim-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg tini \

@@ -8,8 +8,10 @@ other than the egress proxy given in its spec.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import signal
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -40,20 +42,33 @@ PICTURE_HEADERS = {"User-Agent": AGENT, "Accept": "image/*"}  # without Accept, 
 _span = [0, 1]  # which item of a post is being worked on, and how many there are
 
 
+def stop_everything() -> None:
+    """The server is gone. FFmpeg would otherwise go on alone for a file that nobody gets. On Windows the job object ends both."""
+    if os.name != "nt" and os.getpgrp() == os.getpid():  # runner.py gives every worker its own group
+        os.killpg(0, signal.SIGKILL)
+    os._exit(1)
+
+
 def emit(event: str, **data: Any) -> None:
     if event == "progress" and _span[1] > 1:
         # Sizes and times are only known for the current item, so show the share of the whole instead.
         done = _span[0] + (data.get("percent") or 0) / 100
         data.update(percent=done * 100 / _span[1], received=None, total=None, eta=None, item=_span[0] + 1, count=_span[1])
-    _events.write(json.dumps({"event": event, **data}, ensure_ascii=True) + "\n")
-    _events.flush()
+    try:
+        _events.write(json.dumps({"event": event, **data}, ensure_ascii=True) + "\n")
+        _events.flush()
+    except OSError:
+        stop_everything()
 
 
 class _Logger:
+    said: list[str] = []
+
     def debug(self, message: str) -> None: ...
     def info(self, message: str) -> None: ...
     def warning(self, message: str) -> None:
         print(message[:500], file=sys.stderr)
+        self.said.append(message[:500])
     error = warning
 
 
@@ -899,14 +914,16 @@ class Worker:
                 embed = self.convert_subtitles(embed, "vtt")
             if opts["container"] == "gif" and not (out_length and out_length <= MAX_GIF_SECONDS):
                 raise DropError("bad_options", f"GIFs can be up to {MAX_GIF_SECONDS} seconds long. Trim it, or choose MP4.")
+            short = min(main.width or 0, main.height or 0)
+            # Some links only show their size once they are here. A little more than the limit is how sites round, and not worth converting.
+            limit = opts["height"] if opts.get("height") and (local or short > opts["height"] * 1.1) else None
             plan = media.plan_gif(main, opts, input_path=str(paths[0])) if opts["container"] == "gif" else \
                 media.plan_video(main, probed[-1], opts, inputs=[str(p) for p in paths], subtitles=embed, meta=meta,
-                                    scale_to=opts.get("height") if local else None)
+                                    scale_to=limit)
             if opts["container"] != "gif" and plan.copies_all and media.below_target(main, probed[-1], opts):
                 self.warnings.append(f"This file was already below {opts['target_mb']:g} MB, so it was not compressed.")
             phase = "converting" if plan.reencodes_video else "finishing"
-            short = min(main.width or 0, main.height or 0)
-            shown = min(short, opts["height"]) if local and opts.get("height") else short
+            shown = min(short, limit) if limit else short
             suffix = f" [{shown}p]" if shown and opts["container"] != "gif" else ""
         trimmed = " (trimmed)" if start or length else ""
         self.execute(plan, f"{self.name}{suffix}{trimmed}", out_length, phase)
@@ -1052,6 +1069,8 @@ def translate(exc: Exception) -> tuple[str, str]:
     print(f"{type(exc).__name__}: {raw}", file=sys.stderr)
     if raw.startswith("ffmpeg") and "No space left" not in raw:
         return "processing", "FFmpeg could not process this media with those settings. Try another format or turn off compression."
+    if "any player response" in raw:  # YouTube gave no answer at all, and only the warnings before it say why
+        raw = " ".join([raw, *_Logger.said[-5:]])
     return explain(raw)
 
 
