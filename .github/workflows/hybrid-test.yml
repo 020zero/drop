@@ -1,0 +1,148 @@
+name: Website with a server (test)
+
+# Throwaway: the website and DROP's server on one address, only inside GitHub's test machines. Publishes nothing.
+on: { push: { branches: [hybrid-test] } }
+permissions: { contents: read }
+concurrency: { group: hybrid-test, cancel-in-progress: true }
+
+jobs:
+  docker:
+    name: Docker and Caddy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Start it as on a real server
+        run: |
+          printf 'DROP_DOMAIN=localhost\nDROP_PROBES_PER_MINUTE=100\nDROP_JOBS_PER_MINUTE=100\nDROP_JOBS_PER_VISITOR=20\n' > .env
+          docker compose -f compose.public.yaml up -d --build --quiet-pull 2>&1 | tail -15
+          for i in $(seq 40); do curl -fsk https://localhost/api/health && break; sleep 2; done
+          docker compose -f compose.public.yaml ps
+      - name: What answers where
+        run: |
+          for p in / /video-to-mp3/ /nothing-here /api/health /api/jobs /sw.js /licenses.txt; do echo "$p: $(curl -sk -o /dev/null -w '%{http_code} %{content_type} %{size_download}' https://localhost$p)"; done
+          curl -skI https://localhost/ | tr -d '\r'
+          curl -skI --compressed https://localhost/video-to-mp3/ | grep -i encoding || true
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
+          cd web && npm ci --no-audit --no-fund && npx playwright install --with-deps webkit 2>&1 | tail -2
+      - name: Links and files
+        run: cd web && DROP_SITE_URL=https://localhost/ npx playwright test --config playwright.hybrid.config.ts --workers 1 hybrid.spec
+      - name: Platforms from a data centre
+        if: always()
+        continue-on-error: true
+        run: cd web && DROP_LIVE=1 DROP_SITE_URL=https://localhost/ npx playwright test --config playwright.hybrid.config.ts --workers 1 --project android platforms.spec 2>&1 | grep -vE '^\s+at |^\s*$'
+      - name: Load and logs
+        if: always()
+        run: docker stats --no-stream; docker compose -f compose.public.yaml logs --tail 40 | cut -c1-300
+
+  android:
+    name: Chrome on Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Tools and files
+        run: |
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
+          (cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
+          bash web/phone/media.sh media; rm media/huge.mp4 media/photo48.jpg
+          python3 -m venv .venv && .venv/bin/pip install -q -r backend/requirements.txt
+      - name: Website and server on one address
+        run: |
+          cd web && DROP_SITE_BASE= NEXT_PUBLIC_DROP_HOSTED=1 NEXT_PUBLIC_DROP_API=same npm run build:site | tail -1
+          (DROP_PROBES_PER_MINUTE=100 DROP_JOBS_PER_MINUTE=100 nohup node site/hybrid.mjs 8150 >../server.log 2>&1 &)
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:8150/api/health
+      - name: Start an Android phone
+        run: bash web/phone/emulator.sh 36 google_apis
+      - name: Use the website
+        env: { SITE: "http://localhost:8150/", SERVER: "1" }
+        run: |
+          bash web/phone/files.sh media
+          adb reverse tcp:8150 tcp:8150
+          adb shell settings put system screen_off_timeout 1800000
+          node web/phone/android.mjs media results
+      - if: always()
+        run: tail -30 server.log | cut -c1-300
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: android, path: results, retention-days: 7 }
+
+  website:
+    name: Build for the iPhone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: |
+          for i in 1 2 3; do sudo timeout 200 apt-get update -qq && sudo timeout 200 apt-get install -y --no-install-recommends ffmpeg >/dev/null && break; done
+          bash web/phone/media.sh media; rm media/huge.mp4 media/photo48.jpg
+          cd web && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund && DROP_SITE_BASE= NEXT_PUBLIC_DROP_HOSTED=1 NEXT_PUBLIC_DROP_API=same npm run build:site | tail -1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: media, path: media, retention-days: 1, compression-level: 0 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: web, path: web/out-web, retention-days: 1, include-hidden-files: true }
+
+  iphone:
+    name: Safari on iPhone (${{ matrix.part.name }})
+    needs: website
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: save, tests: "testSLinkToMP4 testSLinkToMP3 testSCancelAndRetry" }
+          - { name: platforms, tests: "testSYouTubeShort testSReel test3VideoFromLibraryToMP3" }
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: media, path: media }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: web, path: web/out-web }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: { python-version: "3.12" }
+      - name: FFmpeg
+        timeout-minutes: 12
+        run: |
+          curl -fsSL -o micromamba https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  micromamba" | shasum -a 256 -c
+          chmod +x micromamba && ./micromamba create -y -q -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/ffmpeg" -c conda-forge ffmpeg
+          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+      - name: Website and server on one address
+        run: |
+          pip install -q -r backend/requirements.txt
+          (DROP_PYTHON="$(which python)" DROP_PROBES_PER_MINUTE=100 nohup node web/site/hybrid.mjs 8150 >server.log 2>&1 &)
+          curl -fsS --retry 60 --retry-connrefused --retry-delay 1 http://localhost:8150/api/health
+      - name: Project tool
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip && echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Use the website
+        env: { TEST_RUNNER_SITE: "http://localhost:8150/" }
+        run: bash web/phone/iphone/run.sh media results "${{ matrix.part.tests }}"
+      - name: Check and play what arrived
+        if: always()
+        run: |
+          bash web/phone/iphone/check.sh results/files || true
+          # iOS' own player, twice, so the pictures show whether it moves.
+          cd results/files && i=0; (python3 -m http.server 8160 --bind 127.0.0.1 >/dev/null 2>&1 &); sleep 1
+          for f in *.mp4 *.mp3; do [ -f "$f" ] || continue; i=$((i+1)); xcrun simctl openurl booted "http://localhost:8160/$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$f")"; sleep 12; xcrun simctl io booted screenshot "../play-$i-a.png"; sleep 5; xcrun simctl io booted screenshot "../play-$i-b.png"; done
+      - if: always()
+        run: tail -30 server.log | cut -c1-300
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: "iphone-${{ matrix.part.name }}", path: "results/shots/*.png\nresults/*.png\nresults/xcodebuild.log\nresults/files/*\nserver.log", retention-days: 7 }
