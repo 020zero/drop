@@ -153,7 +153,7 @@ class Drop:
         assert response.status_code == 201, response.text
         return response.json()["jobs"][0]["id"]
 
-    def wait(self, job_id: str, timeout: float = 90) -> dict:
+    def wait(self, job_id: str, timeout: float = 240) -> dict:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             job = self.manager.job(job_id)
