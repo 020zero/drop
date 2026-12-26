@@ -262,6 +262,7 @@ final class PhoneTests: XCTestCase {
         handOver(link)
         let start = Date()
         if first([control(mode)], within: 150) == nil { shot("not-read"); say("page: \(words())"); return XCTFail("the link was not read") }
+        if !submit.waitForExistence(timeout: 240) { shot("still-reading"); say("page: \(words())"); return XCTFail("the link was still being read") }
         say(String(format: "read after %.1f s: %@", Date().timeIntervalSince(start), words()))
         control(mode).tap()
         if let format { choose("Format", format) }
