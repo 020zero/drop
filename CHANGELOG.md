@@ -27,7 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Website: the text in the field fits on narrow phones.
 - Website: iPhones before iOS 18 could not convert photos of more than 16 megapixels. DROP now says so and can make them smaller.
 - Website: Chrome on phones with little memory opens very large photos smaller. DROP now says so.
-- Website: a very large photo that the browser loses on the way is no longer saved as an empty picture.
+- Website: a slow iPhone could turn a photo of 48 megapixels into a single black dot. DROP now lets Safari finish drawing first, and never saves a picture that the browser lost.
 - Website: the finished size is now checked for old formats such as AVI and WMV too. If it came out above the target, DROP tries again with less data.
 
 ## [1.1.0] - 2026-12-24
